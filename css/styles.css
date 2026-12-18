@@ -443,6 +443,8 @@ mark{background:var(--gold-soft);color:var(--ink);font-weight:800;border-radius:
 
 footer{text-align:center;color:var(--muted);font-size:.78rem;padding:18px 14px 40px}
 footer i{color:var(--navy)}
+footer p{margin:0}
+.foot-src{white-space:nowrap;margin-top:2px}
 
 @media(max-width:520px){
   .topbar h1{font-size:1.55rem}
