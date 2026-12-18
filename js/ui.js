@@ -1008,6 +1008,63 @@
   }
 
   // ══════════════════════════════════════════════════
+  // ניתוב קישורים ללשקוד
+  // ══════════════════════════════════════════════════
+  // שלושה מצבים, ולכל אחד יעד אחר:
+  //
+  //   1. דפדפן רגיל (לא האפליקציה) → לשונית חדשה. שום דבר מיוחד.
+  //   2. האפליקציה, ולשקוד **מותקנת** במכשיר → משחררים את הקישור למערכת ההפעלה.
+  //      אפליקציית לשקוד (app.lishkod.twa) היא TWA מאומתת על הדומיין lishkod.app, ולכן
+  //      אנדרואיד מנתב את הקישור ישירות אליה. המשתמש פשוט נמצא בלשקוד — בלי מעטפת,
+  //      בלי כפתור חזרה, בלי כלום. זה בדיוק מה שדוד ביקש למי שיש לו את שתי האפליקציות.
+  //   3. האפליקציה, ולשקוד **אינה מותקנת** → ניווט ברמה העליונה באותו WebView
+  //      (capacitor.config.json → server.allowNavigation). מרגיש "בתוך האפליקציה",
+  //      וכפתור החזור של אנדרואיד מחזיר לגימטריא.
+  //      במצב הזה לשקוד מזהה אותנו לפי GematriaNative שב-User-Agent ומציגה בעצמה את
+  //      באנר ההתקנה — הקוד שלנו כבר לא רץ בדף שלה ואינו יכול להזריק לשם כלום.
+  //
+  // הבדיקה "מותקנת?" חייבת את הצהרת <queries> במניפסט (אנדרואיד 11+), אחרת היא
+  // תמיד תחזיר "לא מותקנת" והכול ייפול בשקט למצב 3 — שהוא עדיין תקין, רק פחות נעים.
+  const LISHKOD_PKG = 'app.lishkod.twa';
+  let _lishkodInstalled = null;          // null = עוד לא נבדק
+
+  function _capPlugin(name) {
+    try { return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins[name]) || null; }
+    catch (_) { return null; }
+  }
+  function inGematriaApp() {
+    try { return /GematriaNative/.test(navigator.userAgent); } catch (_) { return false; }
+  }
+
+  // נבדק פעם אחת בטעינה ונשמר, כדי שהלחיצה עצמה תהיה מיידית ולא תמתין לגשר הנייטיב.
+  async function checkLishkodInstalled() {
+    if (!inGematriaApp()) { _lishkodInstalled = false; return false; }
+    const L = _capPlugin('AppLauncher');
+    if (!L || !L.canOpenUrl) { _lishkodInstalled = false; return false; }
+    try {
+      const r = await L.canOpenUrl({ url: LISHKOD_PKG });
+      _lishkodInstalled = !!(r && r.value);
+    } catch (_) { _lishkodInstalled = false; }
+    return _lishkodInstalled;
+  }
+
+  // כל קישור ללשקוד באפליקציה עובר דרך כאן.
+  function openLishkod(url) {
+    const target = url || 'https://lishkod.app/';
+    if (!inGematriaApp()) {
+      try { window.open(target, '_blank', 'noopener'); } catch (_) { location.href = target; }
+      return;
+    }
+    if (_lishkodInstalled) {
+      // מצב 2: מוסרים למערכת ההפעלה; היא תפתח את אפליקציית לשקוד.
+      const L = _capPlugin('AppLauncher');
+      if (L && L.openUrl) { L.openUrl({ url: target }).catch(() => { location.href = target; }); return; }
+    }
+    location.href = target;   // מצב 3: ניווט ברמה העליונה באותו WebView
+  }
+  window.openLishkod = openLishkod;   // נגיש גם לקישורי מראי המקומות שייבנו בהמשך
+
+  // ══════════════════════════════════════════════════
   // באנר דירוג בחנות — אותם כללים כמו בלשקוד
   // ══════════════════════════════════════════════════
   // גוגל אוסרת לבקש דירוג *חיובי*, להציע תמורה, או לסנן משתמשים לא מרוצים הצידה —
@@ -1104,6 +1161,20 @@
     };
   }
 
+  // כל <a> שמצביע ללשקוד עובר לניתוב שלמעלה. באפליקציה גם מחזירים את הלוגו להצגה:
+  // הוא הוסתר כי קישור לאתר חיצוני אינו במקומו באפליקציה — אבל עכשיו הוא השער ללשקוד.
+  function initLishkodLinks() {
+    try {
+      document.querySelectorAll('a[href^="https://lishkod.app"]').forEach(a => {
+        a.addEventListener('click', e => { e.preventDefault(); openLishkod(a.href); });
+      });
+      if (inGematriaApp()) {
+        const logo = document.getElementById('backLishkod');
+        if (logo) logo.style.display = 'flex';
+      }
+    } catch (_) {}
+  }
+
   function initWhatsNew() {
     try {
       const cur = _wnCurrentVer(); if (!cur) return;
@@ -1196,6 +1267,8 @@
     }
     const tab = (location.hash || '').replace('#', '');
     if (['values','ops','primes','figurate','series','search'].includes(tab)) switchTab(tab);
+    checkLishkodInstalled();   // נבדק פעם אחת, כדי שהלחיצה תהיה מיידית
+    initLishkodLinks();
     showBuild();      // מספר ה-build בשורת היסטוריית הגרסאות
     initWhatsNew();   // באנר "מה חדש" — פעם אחת לכל גרסה (לא למשתמש חדש)
     setTimeout(() => { _rateReady = true; }, 2500);   // באנר הדירוג אף פעם לא בטעינה
