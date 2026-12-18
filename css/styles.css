@@ -184,6 +184,15 @@ main{max-width:820px;margin:0 auto;padding:0 14px 60px}
 .cl-list a{color:var(--accent)}
 
 /* ═══ באנר "מה חדש" — כרטיס תחתון לא-חוסם, פעם אחת לכל גרסה (כמו בלִשְׁקֹד) ═══ */
+/* ── קישור לערוץ הוואטסאפ — פסיבי בלבד (הגדרות + קרדיטים), בלי באנר ובלי בקשה ── */
+.settings-wa{padding:12px 18px 0}
+.settings-wa a,.foot-wa a{display:inline-flex;align-items:center;gap:7px;color:var(--accent);
+  text-decoration:none;font-size:.86rem;font-weight:600}
+.settings-wa a:hover,.foot-wa a:hover{text-decoration:underline}
+.wa-ic{flex:0 0 auto;transform:translateY(-1px)}
+.foot-wa{margin-top:7px}
+.foot-wa a{font-weight:500;opacity:.9}
+
 /* ── באנר דירוג בחנות — תחתון, אותה שפה של "מה חדש", נכנע לו ולכל שאר הבאנרים ── */
 #rate-banner{position:fixed;left:0;right:0;bottom:0;z-index:3700;display:flex;justify-content:center;pointer-events:none}
 #rate-banner.rb-out .rb-card{animation:wn-down .3s ease forwards}
