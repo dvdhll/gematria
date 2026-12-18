@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>גימטריא מתקדמת באוצריא – תוסף מחשבון הגימטריא</title>
+<meta name="description" content="התוסף &quot;גימטריא מתקדמת&quot; לתוכנת אוצריא: מחשבון גימטריא מלא – כל שיטות החישוב והמילוי, פעולות, מספרים ראשוניים וצורניים, סדרות, רשימת הערכים וחיפוש בתנ&quot;ך – והפסוקים נפתחים ישר באוצריא.">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://gematria.lishkod.app/otzaria">
+<meta property="og:title" content="גימטריא מתקדמת באוצריא">
+<meta property="og:description" content="מחשבון הגימטריא המלא, בתוך אוצריא.">
+<meta property="og:url" content="https://gematria.lishkod.app/otzaria">
+<meta property="og:type" content="website">
+<style>
+  :root{--bg:#fbf7ee;--card:#fff;--text:#2b2419;--muted:#6b6250;--accent:#b88a2b;--line:#e7ddc7}
+  @media (prefers-color-scheme:dark){:root{--bg:#0d0b07;--card:#171310;--text:#e9e2d2;--muted:#a99f88;--accent:#e3bd57;--line:#2a2419}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:'Assistant','Segoe UI','Arial Hebrew',Arial,sans-serif;line-height:1.75}
+  .wrap{max-width:760px;margin:0 auto;padding:28px 20px 64px}
+  h1{font-size:28px;margin:0 0 6px;color:var(--accent);line-height:1.3}
+  .lead{font-size:18px;margin:0 0 24px}
+  h2{font-size:20px;margin:32px 0 10px;border-bottom:1px solid var(--line);padding-bottom:6px}
+  p,li{font-size:16px}
+  ul,ol{padding-inline-start:22px}
+  li{margin:4px 0}
+  a{color:var(--accent)}
+  .note{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:16px 0}
+  .steps li{margin:8px 0}
+  .feat{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0;padding:0;list-style:none}
+  .feat li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0}
+  .feat b{display:block;color:var(--accent);margin-bottom:2px}
+  @media (max-width:560px){.feat{grid-template-columns:1fr}}
+  .shots{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:14px 0}
+  @media (max-width:560px){.shots{grid-template-columns:1fr}}
+  .shot{margin:0;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
+  .shot img{width:100%;height:auto;border-radius:8px;display:block;cursor:zoom-in}
+  .shot img:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+  .shot figcaption{font-size:14.5px;color:var(--muted);text-align:center}
+  .lb{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.82);display:none;align-items:center;justify-content:center;padding:16px;cursor:zoom-out}
+  .lb.open{display:flex}
+  .lb img{max-width:100%;max-height:100%;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,.5);background:var(--card)}
+  .lb button{position:absolute;top:12px;left:12px;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.9);color:#2b2419;font-size:22px;line-height:1;cursor:pointer}
+  .back{position:fixed;top:14px;left:max(14px,calc(50% - 360px));   /* the text column's left edge (760px wide, 20px padding) */
+    z-index:5;display:flex;align-items:center;gap:8px;padding:5px 14px 5px 6px;
+    background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:999px;text-decoration:none;
+    font-size:15px;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.14)}
+  .back img{width:34px;height:34px;border-radius:9px;display:block}
+  .back:hover{border-color:var(--accent);color:var(--accent)}
+  .back:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  @media (max-width:560px){.wrap{padding-top:72px}}
+  .foot{margin-top:40px;color:var(--muted);font-size:14px;border-top:1px solid var(--line);padding-top:16px}
+</style>
+</head>
+<body>
+<a class="back" href="/"><img src="icon-192.png" width="34" height="34" alt="">בחזרה למחשבון</a>
+<div class="wrap">
+  <h1>גימטריא מתקדמת באוצריא</h1>
+  <p class="lead">מחשבון הגימטריא המלא – בתוך אוצריא, ליד הספרים שאתם לומדים.</p>
+
+  <h2>מה זו אוצריא?</h2>
+  <p><a href="https://otzaria.org" target="_blank" rel="noopener">אוצריא</a> היא תוכנה חופשית ובקוד פתוח לקריאה וללימוד של ספרי קודש, למחשב (Windows, macOS, Linux) ולנייד (Android, iOS). יש בה ספרייה תורנית רחבה של אלפי ספרים, עם חיפוש בכל הספרים, מפרשים וקישורים בין הספרים. התוכנה חינמית, ועובדת גם בלי חיבור לאינטרנט.</p>
+
+  <h2>מה התוסף עושה?</h2>
+  <p>"גימטריא מתקדמת" הוא <a href="/">מחשבון הגימטריא</a> המלא, כתוסף לאוצריא:</p>
+  <ul class="feat">
+    <li><b>כל שיטות החישוב</b>הכרחי, סידורי, קטן, גדול, קדמי, מרובע ועוד – ומשפחת המילוי: מילוי, מילוי המילוי ושניהם יחד.</li>
+    <li><b>פעולות ומספרים</b>פעולות על מספרים, מספרים ראשוניים, מספרים צורניים וסדרות.</li>
+    <li><b>רשימת הערכים</b>לכל מספר – רשימת הערכים והמילים שהוא מבטא.</li>
+    <li><b>חיפוש בתנ"ך</b>מוצאים פסוקים לפי ערך – והפסוק נפתח ישר בספר באוצריא.</li>
+    <li><b>מטקסט שסימנתם</b>מסמנים מילה או פסוק בספר שפתוח באוצריא, ומחשבים אותם בלחיצה על "טקסט מסומן באוצריא".</li>
+    <li><b>גודל טקסט וגופן</b>הגדלה והקטנה בלחיצה, בצבעים ובגופנים של אוצריא.</li>
+  </ul>
+  <div class="shots">
+    <figure class="shot"><img src="otzaria-shots/calculator.webp" width="812" height="908" loading="lazy" alt="ערכי המילה בראשית בכל שיטות החישוב"><figcaption>ערכי מילה – "בראשית" בכל שיטות החישוב</figcaption></figure>
+    <figure class="shot"><img src="otzaria-shots/search.webp" width="831" height="671" loading="lazy" alt="חיפוש בתנ&quot;ך: 45 מילים ששוות 345 בשיטת הכרחי"><figcaption>חיפוש בתנ"ך – מילים ששוות 345</figcaption></figure>
+    <figure class="shot"><img src="otzaria-shots/primes.webp" width="808" height="886" loading="lazy" alt="פירוק 345 לגורמים ראשוניים, מחלקים, יסוד ומקור"><figcaption>ראשוניים – פירוק לגורמים, מחלקים, יסוד ומקור</figcaption></figure>
+    <figure class="shot"><img src="otzaria-shots/figurate.webp" width="816" height="911" loading="lazy" alt="345 כמספר צורני: בית ה-15"><figcaption>מספרים צורניים – 345 הוא "בית" ה-15</figcaption></figure>
+  </div>
+  <p>המחשבון מבוסס על "מבוא לגימטריא" מתוך ספר "עיניך ברכות בחשבון" מאת הרב יצחק גינזבורג.</p>
+
+  <h2>איך מתקינים?</h2>
+  <p>התוסף דורש <strong>אוצריא בגרסה 0.9.98 ומעלה</strong>. אם עוד אין לכם אוצריא, אפשר להוריד אותה מ<a href="https://otzaria.org/#download" target="_blank" rel="noopener">אתר אוצריא</a>.</p>
+  <ol class="steps">
+    <li>היכנסו ל<a href="https://otzaria.org/plugins" target="_blank" rel="noopener">חנות התוספים של אוצריא</a> וחפשו "גימטריא מתקדמת".</li>
+    <li>לחצו על <strong>"התקנה ישירה לאוצריא"</strong>. אפשר גם ללחוץ על "הורדה", ואז באוצריא: מסך <strong>"כלים"</strong> ← כפתור התוספים 🧩 ← <strong>"התקן תוסף חדש"</strong> ← בחירת הקובץ שהורדתם.</li>
+    <li>אשרו את ההרשאות. "גימטריא מתקדמת" יופיע במסך "כלים".</li>
+  </ol>
+  <div class="note"><strong>לומדים בקביעות?</strong> המחשבון כלול גם בתוסף <a href="https://lishkod.app/otzaria">"לשקוד"</a>, שמגיש בתוך אוצריא את הלימוד היומי שלכם – דף יומי, פרשת שבוע, רמב"ם ועוד. מי שמתקין את "לשקוד" לא צריך את התוסף הזה בנפרד.</div>
+
+  <h2>שאלות נפוצות</h2>
+  <p><strong>האם התוסף בתשלום?</strong><br>לא. התוסף חינמי, כמו אוצריא וכמו המחשבון באתר.</p>
+  <p><strong>האם הוא מתחבר לאינטרנט?</strong><br>לא. הכול כלול בתוסף, והוא עובד גם במחשב בלי אינטרנט.</p>
+
+  <div class="note"><strong>יצירת קשר:</strong> שאלות, הערות ודיווח על תקלות – <a href="mailto:info@lishkod.app">info@lishkod.app</a>.</div>
+
+  <div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="צילום מסך מוגדל" hidden><button type="button" aria-label="סגירה">✕</button><img alt=""></div>
+  <script>
+  (function(){
+    var lb=document.getElementById('lb'),big=lb.querySelector('img'),from=null;
+    function open(img){from=img;big.src=img.src;big.alt=img.alt;lb.hidden=false;lb.classList.add('open');lb.querySelector('button').focus();}
+    function close(){lb.classList.remove('open');lb.hidden=true;big.removeAttribute('src');if(from)from.focus();}
+    document.querySelectorAll('.shot img').forEach(function(img){
+      img.tabIndex=0;img.setAttribute('role','button');img.title='לחיצה להגדלה';
+      img.addEventListener('click',function(){open(img);});
+      img.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();open(img);}});
+    });
+    lb.addEventListener('click',close);
+    document.addEventListener('keydown',function(e){if(e.key==='Escape'&&lb.classList.contains('open'))close();});
+  })();
+  </script>
+
+  <div class="foot">© מחשבון גימטריא · <a href="https://gematria.lishkod.app">gematria.lishkod.app</a></div>
+</div>
+</body>
+</html>

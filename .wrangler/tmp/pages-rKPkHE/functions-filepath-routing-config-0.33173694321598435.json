@@ -1,0 +1,13 @@
+{
+  "routes": [
+    {
+      "routePath": "/apk",
+      "mountPath": "/",
+      "method": "",
+      "module": [
+        "apk.js:onRequest"
+      ]
+    }
+  ],
+  "baseURL": "/"
+}

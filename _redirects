@@ -1,0 +1,7 @@
+# קבצי עבודה פנימיים — לא לחשוף (מוגשים כאפליקציה במקום)
+/HANDOFF.md  /  200
+/PLAN.md  /  200
+/server.js  /  200
+/.assetsignore  /  200
+/tests/*  /  200
+/node_modules/*  /  200

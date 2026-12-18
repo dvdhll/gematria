@@ -1,0 +1,7 @@
+# קבצי עבודה פנימיים — לא לפרסם לאתר הציבורי
+HANDOFF.md
+PLAN.md
+server.js
+node_modules
+tests
+.assetsignore

@@ -160,21 +160,31 @@
 
   // ---- מילוי (שמי) ----------------------------------------------------------
   // טבלת מילוי ברירת-מחדל (ניתן להרחיב לווריאנטים).
+  // איות מלא של כל אות. פ/צ/ת קבועים (פא/צדיק/תיו לפי הכרעת הרב).
+  // ה ו-ו משתנים לפי בחירת המשתמש — ראה MILUI_VARIANTS ו-miluiTable.
   const MILUI = {
     א: 'אלף', ב: 'בית', ג: 'גימל', ד: 'דלת', ה: 'הא', ו: 'וו', ז: 'זין',
     ח: 'חית', ט: 'טית', י: 'יוד', כ: 'כף', ל: 'למד', מ: 'מם', נ: 'נון',
-    ס: 'סמך', ע: 'עין', פ: 'פה', צ: 'צדי', ק: 'קוף', ר: 'ריש', ש: 'שין', ת: 'תו',
+    ס: 'סמך', ע: 'עין', פ: 'פא', צ: 'צדיק', ק: 'קוף', ר: 'ריש', ש: 'שין', ת: 'תיו',
   };
-  function milui(text) {
-    const s = onlyLetters(text);
-    let total = 0;
-    for (const ch of s) {
-      const base = FINAL_TO_BASE[ch] || ch;
-      const name = MILUI[base];
-      if (name) total += hechrechi(name);
-    }
-    return total;
+  // הצורות האפשריות ל-ה ו-ו (הראשונה = ברירת המחדל, תואמת את דוגמת "קשה" 552/882/1839).
+  const MILUI_VARIANTS = { ה: ['הא', 'הה', 'הי'], ו: ['וו', 'ויו', 'ואו'] };
+
+  // בונה טבלת מילוי לפי בחירת ה/ו. opts = {he:'הא', vav:'וו'} (חלקי מותר).
+  function miluiTable(opts) {
+    opts = opts || {};
+    return { ...MILUI, ה: opts.he || MILUI.ה, ו: opts.vav || MILUI.ו };
   }
+  // מחזיר את מחרוזת איות המילוי (השמות משורשרים) — הבסיס למילוי-המילוי.
+  function miluiSpell(text, opts) {
+    const t = miluiTable(opts);
+    return [...onlyLetters(text)].map(ch => t[FINAL_TO_BASE[ch] || ch] || '').join('');
+  }
+  function milui(text, opts) { return hechrechi(miluiSpell(text, opts)); }
+  // מילוי המילוי: מאייתים את איות המילוי פעם נוספת.
+  function miluiMilui(text, opts) { return hechrechi(miluiSpell(miluiSpell(text, opts), opts)); }
+  // ביחד: המילה ﬩ מילוי ﬩ מילוי-המילוי (שלוש שכבות, כמו 405﬩552﬩882=1839).
+  function miluiTogether(text, opts) { return hechrechi(text) + milui(text, opts) + miluiMilui(text, opts); }
 
   // ---- פעולות "הכפל" --------------------------------------------------------
   // הכאה: מכפלת כל האותיות של מילה (BigInt — מכפלות של פסוקים חורגות מדיוק Number;
@@ -416,9 +426,136 @@
     };
   }
 
+  // ---- ביטויי חשבון: חיבור/חיסור/כפל/חילוק בין מילים או מספרים ----------------
+  const OP_MAP = { '＋':'+','﬩':'+','➕':'+','−':'-','–':'-','—':'-','‒':'-','×':'*','✕':'*','✖':'*','∙':'*','∗':'*','÷':'/','∕':'/','⁄':'/',
+                   '（':'(','）':')','［':'(','］':')' };
+  function normalizeOps(str){
+    return String(str)
+      .replace(/\*\*/g, '^')                                        // 2**3 → 2^3
+      .replace(/[＋﬩➕−–—‒×✕✖∙∗÷∕⁄（）［］]/g, c => OP_MAP[c] || c);
+  }
+
+  // מנתח קלט לביטוי חשבוני. מחזיר {isExpr:true, tokens} או {isExpr:false}.
+  // אופרנד = מספר או רצף אותיות עבריות (מילה/צירוף). אופרטורים: + - * / ^
+  // סוגריים הם טוקנים נפרדים, lp/rp. הקלט נקרא בסדר לוגי ולא לפי התצוגה, ולכן גם
+  // בכתיבה מימין לשמאל "(" הוא הפותח — גם כשהדפדפן מצייר אותו הפוך על המסך.
+  // סוגריים לא מאוזנים, ריקים, או כפל מרומז ("2(3+4)") → הקלט אינו ביטוי, כמו כל קלט פגום אחר.
+  function parseExpr(input){
+    if (input == null) return { isExpr:false };
+    const s = normalizeOps(input).trim();
+    if (!s || !/[+\-*/^]/.test(s.slice(1))) return { isExpr:false };  // חייב אופרטור לא-מוביל
+    const parts = s.split(/([+\-*/^()])/);
+    const tokens = [];
+    let expectOperand = true, depth = 0;
+    for (const raw of parts){
+      const t = raw.trim();
+      if (t === '') continue;
+      if (t === '('){
+        if (!expectOperand) return { isExpr:false };                  // אחרי אופרנד — אין כפל מרומז
+        tokens.push({ type:'lp' });
+        depth++;
+      } else if (t === ')'){
+        if (expectOperand || depth === 0) return { isExpr:false };    // "()" ריק, או סגירה בלי פתיחה
+        tokens.push({ type:'rp' });
+        depth--;
+      } else if (/^[+\-*/^]$/.test(t)){
+        if (expectOperand) return { isExpr:false };
+        tokens.push({ type:'op', op:t });
+        expectOperand = true;
+      } else {
+        if (!expectOperand) return { isExpr:false };
+        if (/^\d+(?:\.\d+)?$/.test(t)) tokens.push({ type:'num', text:t, num:parseFloat(t) });
+        else if (onlyLetters(t)) tokens.push({ type:'word', text:t });
+        else return { isExpr:false };
+        expectOperand = false;
+      }
+    }
+    if (expectOperand || depth !== 0) return { isExpr:false };        // מסתיים באופרטור, או סוגריים שלא נסגרו
+    if (!tokens.some(x => x.type === 'op')) return { isExpr:false };
+    return { isExpr:true, tokens };
+  }
+
+  // גבול שפיות לחזקה: 913^913 ≈ 2,700 ספרות עוד סביר, אבל 480000000^480000000 יתקע
+  // את הדפדפן. מעבר לגבול נופלים למסלול המספרים, שמחזיר Infinity מיד (מוצג כ-"—").
+  const POW_MAX_DIGITS = 3000;
+
+  // קדימות: חזקה (מימין לשמאל) → כפל/חילוק → חיבור/חיסור.
+  function _evalBig(v, ops){                       // כל הערכים שלמים ואין חילוק
+    for (let i = ops.length - 1; i >= 0; i--){     // חזקה — מימין לשמאל: 2^3^2 = 2^9
+      if (ops[i] !== '^') continue;
+      const b = v[i], e = v[i+1];
+      if (e < 0n) throw 0;                         // חזקה שלילית → תוצאה שברית
+      if (String(b < 0n ? -b : b).length * Number(e) > POW_MAX_DIGITS) throw 0;
+      v[i] = b ** e; v.splice(i+1, 1); ops.splice(i, 1);
+    }
+    for (let i = 0; i < ops.length; ){             // כפל
+      if (ops[i] === '*'){ v[i] *= v[i+1]; v.splice(i+1,1); ops.splice(i,1); } else i++;
+    }
+    let acc = v[0];                                // חיבור/חיסור
+    for (let i = 0; i < ops.length; i++) acc = ops[i] === '+' ? acc + v[i+1] : acc - v[i+1];
+    return acc;
+  }
+  function _evalNum(v, ops){
+    for (let i = ops.length - 1; i >= 0; i--){     // חזקה — מימין לשמאל
+      if (ops[i] !== '^') continue;
+      v[i] = Math.pow(v[i], v[i+1]); v.splice(i+1,1); ops.splice(i,1);
+    }
+    for (let i = 0; i < ops.length; ){             // כפל/חילוק
+      if (ops[i] === '*' || ops[i] === '/'){
+        v[i] = ops[i] === '*' ? v[i] * v[i+1] : v[i] / v[i+1];
+        v.splice(i+1,1); ops.splice(i,1);
+      } else i++;
+    }
+    let acc = v[0];                                // חיבור/חיסור
+    for (let i = 0; i < ops.length; i++) acc = ops[i] === '+' ? acc + v[i+1] : acc - v[i+1];
+    return acc;
+  }
+
+  // מחשב קטע שטוח (בלי סוגריים) של ערכים ואופרטורים.
+  // הכאה מחזירה מחרוזת BigInt כשהמכפלה עוברת את MAX_SAFE_INTEGER — ולכן כשכל הערכים
+  // שלמים ואין חילוק מחשבים ב-BigInt: גם שומר על דיוק, וגם מונע שרשור מחרוזות ב-'+'.
+  function _evalFlat(items){
+    const raw = [], ops = [];
+    for (const it of items){ if (it.op) ops.push(it.op); else raw.push(it.val); }
+    const isInt = v => typeof v === 'string' ? /^-?\d+$/.test(v) : Number.isInteger(v);
+    if (raw.every(isInt) && !ops.includes('/')){
+      try {
+        const acc = _evalBig(raw.map(v => BigInt(v)), ops.slice());
+        const LIM = BigInt(Number.MAX_SAFE_INTEGER);
+        return (acc <= LIM && acc >= -LIM) ? Number(acc) : acc.toString();
+      } catch (_) { /* חזקה שלילית/ענקית → נופלים למסלול המספרים */ }
+    }
+    return _evalNum(raw.map(v => Number(v) || 0), ops.slice());
+  }
+
+  // מעריך ביטוי: valueFn(word)->מספר לכל אופרנד-מילה; מספרים כמו שהם.
+  // סוגריים: מחשבים שוב ושוב את הזוג הפנימי ביותר ומחליפים אותו בערכו, עד שלא נשארו
+  // סוגריים — ואז מחשבים את מה שנותר כקטע שטוח. כל קטע מחליט לעצמו BigInt או עשרוני,
+  // ותוצאת-ביניים ענקית חוזרת כמחרוזת ספרות ונקלטת שוב כשלם.
+  function evalExprWith(tokens, valueFn){
+    const items = tokens.map(t => {
+      if (t.type === 'op') return { op: t.op };
+      if (t.type === 'lp') return { lp: true };
+      if (t.type === 'rp') return { rp: true };
+      const v = t.type === 'num' ? t.num : valueFn(t.text);
+      return { val: v == null ? 0 : v };
+    });
+    for (;;){
+      let open = -1;
+      for (let i = 0; i < items.length; i++) if (items[i].lp) open = i;   // הפתיחה האחרונה = הפנימית ביותר
+      if (open < 0) break;
+      let close = open + 1;
+      while (close < items.length && !items[close].rp) close++;
+      if (close >= items.length) break;                                   // לא אמור לקרות — הניתוח מאזן
+      items.splice(open, close - open + 1, { val: _evalFlat(items.slice(open + 1, close)) });
+    }
+    return _evalFlat(items);
+  }
+
   // ---- ייצוא ----------------------------------------------------------------
   const API = {
-    LETTER, BASE, FINAL_GADOL, FINAL_TO_BASE, ORDER, MILUI, FIGURATE, PHI,
+    LETTER, BASE, FINAL_GADOL, FINAL_TO_BASE, ORDER, MILUI, MILUI_VARIANTS, FIGURATE, PHI,
+    miluiTable, miluiSpell, miluiMilui, miluiTogether,
     onlyLetters, words, stripNotation, letterValue, digitalRoot, digitSum, letterCount, wordCount,
     hechrechi, siduri, katan, kidmi,
     katanMispari, katanMispariAcharon, katanMispariSheni,
@@ -428,6 +565,7 @@
     figurateSeries, figurateOf, identifyFigurate,
     goldenSection, additiveSeriesFor, fibonacci, differenceTriangle,
     factorize, isPrimeNum, divisorsOf, primeIndex, yesod, makor,
+    normalizeOps, parseExpr, evalExprWith,
     analyze,
   };
 

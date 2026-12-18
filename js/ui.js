@@ -1,7 +1,6 @@
 /* ui.js — קישור הממשק למנוע */
 (function () {
   'use strict';
-  const APP_VERSION = '1.0.28';   // לעדכן יחד עם גרסת ה-service worker
   const G = window.Gem, S = window.GemSearch;
   const $ = id => document.getElementById(id);
   const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -15,31 +14,101 @@
     { key: 'katanMispari', name: 'קטן מספרי', desc: 'כל מילה מצומצמת לספרה', fn: t => G.katanMispari(t) },
     { key: 'katanAcharon', name: 'קטן מספרי אחרון', desc: 'צמצום לספרה בודדת', fn: t => G.katanMispariAcharon(t) },
     { key: 'gadol',     name: 'גדול', desc: 'סופיות 500–900', fn: t => G.hechrechi(t, { sofit: true }) },
-    { key: 'milui',     name: 'מילוי (שמי)', desc: 'איות שם כל אות', fn: t => G.milui(t) },
+    { key: 'milui',     name: 'מילוי (שמי)', desc: 'איות שם כל אות', miluiFam: true, fn: t => G.milui(t, miluiOpts) },
+    { key: 'miluiMilui', name: 'מילוי המילוי', desc: 'איות שם האותיות של המילוי', miluiFam: true, fn: t => G.miluiMilui(t, miluiOpts) },
+    { key: 'miluiTogether', name: 'מילוי ומילוי המילוי', desc: 'מילה ﬩ מילוי ﬩ מילוי המילוי', miluiFam: true, fn: t => G.miluiTogether(t, miluiOpts) },
     { key: 'imHakolel', name: 'עם הכולל', desc: 'הכרחי <span class="plus">﬩</span> 1', fn: t => G.imHakolel(t) },
     { key: 'mosaf',     name: 'מוסף', desc: 'הכרחי <span class="plus">﬩</span> מספר האותיות', fn: t => G.mosaf(t) },
     { key: 'merubaKlali', name: 'מרובע כללי', desc: 'הערך בריבוע', fn: t => G.merubaKlali(t) },
     { key: 'merubaPrati', name: 'מרובע פרטי', desc: 'סכום ריבועי האותיות', fn: t => G.merubaPrati(t) },
     { key: 'hakaah',    name: 'הכאה', desc: 'מכפלת האותיות', fn: t => G.hakaah(t) },
-    { key: 'letterCount', name: 'מספר אותיות', desc: 'ספירת האותיות', fn: t => G.letterCount(t) },
-    { key: 'wordCount',   name: 'מספר מילים', desc: 'ספירת המילים', fn: t => G.wordCount(t) },
+    // count: ספירה, לא ערך — בביטוי חשבוני לא מחילים עליה את הפעולה (מה זה "אותיות כפול
+    // אותיות"?). היא תמיד סופרת את כל הקלט; סימני הפעולה ממילא מסוננים ע"י onlyLetters/words.
+    { key: 'letterCount', name: 'מספר אותיות', desc: 'ספירת האותיות', count: true, fn: t => G.letterCount(t) },
+    { key: 'wordCount',   name: 'מספר מילים', desc: 'ספירת המילים', count: true, fn: t => G.wordCount(t) },
   ];
 
   let currentText = '';
   let currentNum = 0;
+  let currentExpr = null;    // {tokens} כשהקלט הוא ביטוי חשבוני, אחרת null
+  let currentResult = null;  // תוצאת הביטוי בערך הכרחי (יכול להיות שבור/שלילי)
+
+  // בחירת צורת המילוי ל-ה ו-ו (השאר קבוע). ברירת מחדל הא+וו = דוגמת "קשה" (552/882/1839).
+  let miluiOpts = { he: 'הא', vav: 'וו' };
+  try {
+    const saved = JSON.parse(localStorage.getItem('gemMilui') || 'null');
+    if (saved && G.MILUI_VARIANTS.ה.includes(saved.he) && G.MILUI_VARIANTS.ו.includes(saved.vav)) miluiOpts = saved;
+  } catch (_) {}
+  let openMethod = null;   // הכרטיס שהפירוט שלו פתוח כרגע (לרענון אחרי שינוי בורר)
+  function setMiluiOpt(kind, val) {
+    if (kind === 'he') miluiOpts.he = val; else miluiOpts.vav = val;
+    try { localStorage.setItem('gemMilui', JSON.stringify(miluiOpts)); } catch (_) {}
+    renderValues(G.onlyLetters(currentText));               // כל כרטיסי המילוי מתעדכנים
+    if (openMethod && openMethod.miluiFam) showBreakdown(openMethod);  // גם הפירוט הפתוח
+  }
+
+  // ערך של שיטה עבור הקלט הנוכחי — דרך הביטוי אם יש, אחרת ישירות על הטקסט.
+  // plain=true (שיטות ספירה) → תמיד על הטקסט המלא, בלי להחיל את הפעולה.
+  function methodValue(fn, plain){
+    return (currentExpr && !plain) ? G.evalExprWith(currentExpr.tokens, fn) : fn(currentText);
+  }
+
+  // פירוט ויזואלי של הביטוי בשיטה נתונה: "אב (3) ﬩ גד (7)".
+  // sep — לשיטות ספירה, שבהן הפעולה לא מוחלת, מפרידים בנקודה במקום בסימן הפעולה.
+  const OP_SYM = { '+':'﬩', '-':'−', '*':'×', '/':'÷', '^':'^' };
+  // כיוון שורת הפירוט נקבע לפי התוכן, כמו בשדה הקלט: ביטוי שיש בו מילים נקרא
+  // מימין לשמאל, ביטוי מספרי בלבד — משמאל לימין. כל טוקן מבודד (unicode-bidi:isolate)
+  // כדי שהסדר יהיה הסדר הלוגי, והסוגריים ישבו במקומם ויקבלו את הצורה הנכונה.
+  function exprLineCls(){
+    return 'sub expr-line' + (currentExpr.tokens.some(t => t.type === 'word') ? ' rtl' : '');
+  }
+
+  function exprBreakdownHTML(fn, sep){
+    const piece = t => {
+      if (t.type === 'op') return `<span class="expr-op">${sep || OP_SYM[t.op]}</span>`;
+      if (t.type === 'lp' || t.type === 'rp') return `<span class="expr-par">${t.type === 'lp' ? '(' : ')'}</span>`;
+      if (t.type === 'num') return `<span class="expr-opnd" dir="ltr">${t.text}</span>`;
+      return `<span class="expr-opnd">${t.text} <span class="expr-val" dir="ltr">(${fmtNum(fn(t.text))})</span></span>`;
+    };
+    const tk = currentExpr.tokens;
+    // בלי רווח אחרי "(" ולפני ")", כדי שהסוגריים יידבקו לתוכן שלהם
+    return tk.map((t, i) => {
+      const glue = (i === 0 || t.type === 'rp' || tk[i - 1].type === 'lp') ? '' : ' ';
+      return glue + piece(t);
+    }).join('');
+  }
 
   function isNumeric(s) { return /^\s*\d+\s*$/.test(s); }
+
+  // המרה חיה בשדה: '+' → הפלוס העברי ﬩ (U+FB29), כמו בכל שאר האפליקציה.
+  // בטוח: ﬩ הוא תו-מפריד ולא אות עברית חזקה, ולכן dir="auto" עדיין נותן LTR לביטוי
+  // מספרי. שני התווים באורך יחידת-קוד אחת, אז מיקום הסמן נשמר. המנוע מנרמל ﬩→+ בחזרה.
+  function heifyPlus(el) {
+    if (el.value.indexOf('+') < 0) return;
+    const pos = el.selectionStart;
+    el.value = el.value.replace(/\+/g, '﬩');
+    try { el.setSelectionRange(pos, pos); } catch (_) {}
+  }
 
   function refresh() {
     const raw = $('mainInput').value;
     currentText = raw;
     const sb = $('searchBox'); if (sb) sb.classList.toggle('has-text', raw.length > 0);
+    const expr = G.parseExpr(raw);
+    currentExpr = expr.isExpr ? expr : null;
     const letters = G.onlyLetters(raw);
-    if (letters) {
+    if (currentExpr) {
+      currentResult = G.evalExprWith(currentExpr.tokens, G.hechrechi);
+      // ניתוח מספרי (חיפוש/ראשוניים/צורני) רק על תוצאה שלמה חיובית
+      currentNum = Number.isInteger(currentResult) ? currentResult : 0;
+    } else if (letters) {
+      currentResult = null;
       currentNum = G.hechrechi(raw);
     } else if (isNumeric(raw)) {
+      currentResult = null;
       currentNum = parseInt(raw.trim(), 10);
     } else {
+      currentResult = null;
       currentNum = 0;
     }
     renderHeadline(letters);
@@ -51,6 +120,7 @@
     renderPrimes();
     renderFigurate();
     renderSeries();
+    const sh = $('shareBtn'); if (sh) sh.hidden = !(currentText.trim() || currentNum);
     // עדכון ברירת מחדל לחיפוש + ריצה מחדש אם טאב החיפוש פתוח (הצבה תכנותית לא יורה input!)
     $('searchValue').value = currentNum;
     if (S.ready && !$('tab-search').hidden) runSearch();
@@ -58,6 +128,7 @@
 
   // מילוי אוטומטי של ההכאה הפרטית: שתי מילים שוות-אורך במחשבון
   function autoFillPair() {
+    if (currentExpr) return;   // בביטוי לא ממלאים אוטומטית את ההכאה הפרטית
     const ws = G.words(currentText);
     if (ws.length === 2 && G.onlyLetters(ws[0]).length === G.onlyLetters(ws[1]).length) {
       $('opA').value = ws[0];
@@ -89,14 +160,19 @@
   function renderHeadline(letters) {
     const h = $('headline');
     const heForm = heLetters(currentNum);
-    if (letters) {
+    if (currentExpr) {
+      const isInt = Number.isInteger(currentResult);
+      h.innerHTML = `<div class="big">${fmtNum(currentResult)}</div>
+        <span class="big-label">תוצאה${isInt && heForm ? ' · ' + heForm : ''}</span>
+        <div class="${exprLineCls()}">${exprBreakdownHTML(G.hechrechi)}</div>`;
+    } else if (letters) {
       h.innerHTML = `<div class="big">${G.hechrechi(currentText)}</div>
         <span class="big-label">ערך הכרחי${heForm ? ' · ' + heForm : ''}</span>
         <div class="sub">${plural(G.letterCount(currentText), 'אות אחת', 'אותיות')} · ${plural(G.wordCount(currentText), 'מילה אחת', 'מילים')}</div>`;
     } else if (currentNum) {
       h.innerHTML = `<div class="big">${currentNum}</div><span class="big-label">מספר${heForm ? ' · ' + heForm : ''}</span>`;
     } else {
-      h.innerHTML = `<div class="sub">הקלד טקסט עברי או מספר…</div>`;
+      h.innerHTML = `<div class="sub">הקלידו טקסט עברי, מספר, או פעולת חשבון — למשל <span dir="ltr">אב ﬩ גד</span> או <span dir="ltr">5 × 7</span></div>`;
     }
   }
 
@@ -104,12 +180,15 @@
     const grid = $('valuesGrid');
     grid.innerHTML = '';
     if (!letters) {
-      grid.innerHTML = '<p class="sub" style="grid-column:1/-1;color:var(--muted)">— הזן טקסט עברי כדי לראות את ערכי המילה —</p>';
+      const msg = currentExpr
+        ? '— פעולה בין מספרים בלבד. הזינו מילה עברית כדי לראות את הפעולה בכל השיטות —'
+        : '— הזן טקסט עברי כדי לראות את ערכי המילה —';
+      grid.innerHTML = `<p class="sub" style="grid-column:1/-1;color:var(--muted)">${msg}</p>`;
       $('breakdown').hidden = true;
       return;
     }
     METHODS.forEach(m => {
-      const v = m.fn(currentText);
+      const v = methodValue(m.fn, m.count);
       const disp = fmtNum(v);
       const card = el('div', 'val-card' + (m.primary ? ' primary' : ''));
       card.innerHTML = `<div class="name">${m.name}</div><div class="value${String(disp).length > 9 ? ' long' : ''}">${disp}</div><div class="desc">${m.desc}</div>`;
@@ -121,6 +200,19 @@
   function showBreakdown(m) {
     const b = $('breakdown');
     b.hidden = false;
+    maybeRatePrompt();            // פעולה יזומה שהסתיימה — נקודת ההפעלה של באנר הדירוג
+    // מצב ביטוי: הצג את הפעולה על-פני האופרנדים בשיטה זו
+    if (currentExpr) {
+      const value = methodValue(m.fn, m.count);
+      const canSearch = Number.isInteger(value) && value >= 2 && value <= 500000;
+      b.innerHTML = `<h4>${m.name}: <span class="hl">${fmtNum(value)}</span></h4>
+        <div class="${exprLineCls()}">${exprBreakdownHTML(m.fn, m.count ? '·' : null)} ${m.count ? '→ סה״כ' : '='} <b class="hl">${fmtNum(value)}</b></div>` +
+        (canSearch ? `<div class="search-link"><button class="chip" onclick="GemUI.searchFor(${value},'hechrechi')">🔍 מצא בתנ״ך מילים/פסוקים ששווים ${value}</button></div>` : '');
+      return;
+    }
+    openMethod = m;
+    // משפחת המילוי: בוררי ה/ו + פירוט לפי השיטה
+    if (m.miluiFam) { showMiluiBreakdown(m); return; }
     const value = m.fn(currentText);
     let rows = '';
     // פירוט אות-אות עבור השיטות הישירות
@@ -136,15 +228,52 @@
     } else if (m.key === 'merubaPrati') {
       const parts = [...G.onlyLetters(currentText)].map(ch => { const x=G.letterValue(ch,'hechrechi'); return `${x}²`; });
       rows = `<div class="sub">${parts.join(' <span class="plus">﬩</span> ')} = <b class="hl">${value}</b></div>`;
-    } else if (m.key === 'milui') {
-      const chips = [...G.onlyLetters(currentText)].map(ch => {
-        const base = G.FINAL_TO_BASE[ch] || ch; const name = G.MILUI[base] || ch;
-        return `<div class="letter-chip"><span class="l">${name}</span><span class="v">${G.hechrechi(name)}</span></div>`;
-      }).join('');
-      rows = `<div class="letters-row">${chips}</div>`;
     }
     b.innerHTML = `<h4>${m.name}: <span class="hl">${value}</span></h4>${rows}
       <div class="search-link"><button class="chip" onclick="GemUI.searchFor(${value},'${m.key==='siduri'?'siduri':m.key==='katan'?'katan':m.key==='kidmi'?'kidmi':'hechrechi'}')">🔍 מצא בתנ״ך מילים/פסוקים ששווים ${value}</button></div>`;
+  }
+
+  // פירוט משפחת המילוי: בוררי ה/ו למעלה, ואז פירוט לפי השיטה.
+  function showMiluiBreakdown(m) {
+    const b = $('breakdown');
+    maybeRatePrompt();            // כנ"ל — פירוט המילוי הוא פעולה יזומה
+    const value = m.fn(currentText);
+    const letters = G.onlyLetters(currentText);
+    // בוררי צורת ה/ו
+    const seg = (kind, active) => `<div class="milui-seg" data-kind="${kind}">` +
+      G.MILUI_VARIANTS[kind === 'he' ? 'ה' : 'ו'].map(v =>
+        `<button class="${v === active ? 'on' : ''}" data-val="${v}">${v}</button>`).join('') + `</div>`;
+    const picker = `<div class="milui-pickers">
+      <span class="milui-plabel">מילוי ה־</span>${seg('he', miluiOpts.he)}
+      <span class="milui-plabel">מילוי ו־</span>${seg('vav', miluiOpts.vav)}</div>`;
+
+    let rows = '';
+    if (m.key === 'milui') {
+      // צ׳יפ לכל אות: השם המלא + ערכו
+      const chips = [...letters].map(ch => {
+        const name = G.miluiTable(miluiOpts)[G.FINAL_TO_BASE[ch] || ch] || ch;
+        return `<div class="letter-chip"><span class="l">${name}</span><span class="v">${G.hechrechi(name)}</span></div>`;
+      }).join('');
+      rows = `<div class="letters-row">${chips}</div>`;
+    } else if (m.key === 'miluiMilui') {
+      // שכבה 1 → שכבה 2
+      const s1 = G.miluiSpell(currentText, miluiOpts);
+      const chips = [...s1].map(ch => {
+        const name = G.miluiTable(miluiOpts)[G.FINAL_TO_BASE[ch] || ch] || ch;
+        return `<div class="letter-chip"><span class="l">${name}</span><span class="v">${G.hechrechi(name)}</span></div>`;
+      }).join('');
+      rows = `<div class="sub" style="margin-bottom:6px">איות המילוי: <b class="hl" dir="rtl">${s1}</b> (${G.milui(currentText, miluiOpts)})</div>
+              <div class="letters-row">${chips}</div>`;
+    } else { // miluiTogether
+      const a = G.hechrechi(currentText), b1 = G.milui(currentText, miluiOpts), c = G.miluiMilui(currentText, miluiOpts);
+      rows = `<div class="sub math">${a} <span class="plus">﬩</span> ${b1} <span class="plus">﬩</span> ${c} = <b class="hl">${value}</b></div>
+              <div class="eq-note">המילה ﬩ מילוי ﬩ מילוי המילוי</div>`;
+    }
+    const canSearch = Number.isInteger(value) && value >= 2 && value <= 500000;
+    b.innerHTML = `<h4>${m.name}: <span class="hl">${fmtNum(value)}</span></h4>${picker}${rows}` +
+      (canSearch ? `<div class="search-link"><button class="chip" onclick="GemUI.searchFor(${value},'hechrechi')">🔍 מצא בתנ״ך מילים/פסוקים ששווים ${value}</button></div>` : '');
+    b.querySelectorAll('.milui-seg button').forEach(btn =>
+      btn.onclick = () => setMiluiOpt(btn.parentElement.dataset.kind, btn.dataset.val));
   }
 
   // ---- פעולות ----
@@ -152,7 +281,9 @@
     renderHakaahPratit();
     // ממוצע
     const avg = $('avgResult');
-    if (letters) {
+    if (currentExpr) {
+      avg.innerHTML = '<span class="sub">— הממוצע חל על טקסט, לא על פעולת חשבון —</span>';
+    } else if (letters) {
       const byL = G.memutza(currentText, 'letters');
       const byW = G.memutza(currentText, 'words');
       let extra = '';
@@ -160,8 +291,8 @@
         // כנפיים של שני איברים סביב הממוצע? נציג את הממוצע כשלם.
         extra = `<div class="eq-note">הממוצע הוא מספר שלם: <b class="hl">${byL.avg}</b></div>`;
       }
-      avg.innerHTML = `לפי אותיות: ${byL.value} ÷ ${byL.count} = <b class="r-big">${round(byL.avg)}</b>` +
-        (byW.count > 1 ? `<br>לפי מילים: ${byW.value} ÷ ${byW.count} = <b class="hl">${round(byW.avg)}</b>` : '') + extra;
+      avg.innerHTML = `לפי אותיות: <span class="math">${byL.value} ÷ ${byL.count} = <b class="r-big">${round(byL.avg)}</b></span>` +
+        (byW.count > 1 ? `<br>לפי מילים: <span class="math">${byW.value} ÷ ${byW.count} = <b class="hl">${round(byW.avg)}</b></span>` : '') + extra;
     } else avg.innerHTML = '<span class="sub">הזן טקסט.</span>';
     // נקודה אמצעית
     const mid = $('midResult');
@@ -178,7 +309,7 @@
     const res = G.hakaahPratit(a, b);
     const box = $('opResult');
     if (res.error) { box.innerHTML = `<div class="eq-note">${res.error} (${res.len1} מול ${res.len2})</div>`; return; }
-    const rows = res.parts.map(p => `<td>${p.a}·${p.b}<br><b>${p.v1}×${p.v2}</b><br>${p.prod}</td>`).join('');
+    const rows = res.parts.map(p => `<td>${p.a}·${p.b}<br><b class="math">${p.v1}×${p.v2}</b><br>${p.prod}</td>`).join('');
     box.innerHTML = `<table><tr>${rows}</tr></table>
       <div style="margin-top:8px">סכום = <b class="r-big">${res.total}</b></div>`;
   }
@@ -222,7 +353,7 @@
         ? entries.map(e => `<div class="rav-entry">${e}</div>`).join('')
         : `<div class="rav-entry sub" style="color:var(--muted)">אין ערכים למספר ${n} ברשימה.</div>`) +
       nav +
-      `<div class="rav-src">מתוך רשימת הערכים (סיון תשפ"ו)</div>`;
+      `<div class="rav-src">מתוך רשימת הערכים (אלול תשפ"ו)</div>`;
     box.querySelectorAll('.rav-go').forEach(b => b.onclick = () => gotoNum(parseInt(b.dataset.go, 10)));
   }
 
@@ -244,7 +375,7 @@
       const idx = G.primeIndex(n);
       items.push(`<span class="np-item np-prime">ראשוני!${idx ? ` ה-<b>${idx}</b> בסדרה` : ''}</span>`);
     } else {
-      items.push(`<span class="np-item"><span class="np-label">פירוק</span><b>${f.map(x => x.p + sup(x.k)).join('×')}</b></span>`);
+      items.push(`<span class="np-item"><span class="np-label">פירוק</span><b class="math">${f.map(x => x.p + sup(x.k)).join('×')}</b></span>`);
     }
     items.push(`<span class="np-item"><span class="np-label">סכום מחלקים</span><b>${dv.sum}</b></span>`);
     if (!prime && ys != null) items.push(`<span class="np-item"><span class="np-label">יסוד</span><b>${ys}</b></span>`);
@@ -277,7 +408,7 @@
       $('primeFactor').innerHTML = `<b class="r-big">${n}</b> ראשוני!` +
         (idx ? ` <span class="eq-note" style="display:inline-block">ה-<b>${idx}</b> בסדרת הראשוניים (כשמונים את 1: 1, 2, 3, 5, 7, 11…)</span>` : '');
     } else {
-      $('primeFactor').innerHTML = `${n} = <b class="r-big">${f.map(x => x.p + sup(x.k)).join(' × ')}</b>`;
+      $('primeFactor').innerHTML = `<span class="math">${n} = <b class="r-big">${f.map(x => x.p + sup(x.k)).join(' × ')}</b></span>`;
     }
 
     // מחלקים
@@ -291,7 +422,7 @@
     const ys = G.yesod(n);
     $('primeYesod').innerHTML = G.isPrimeNum(n)
       ? `<span class="sub">מספר ראשוני — היסוד הוא המספר עצמו: <b class="hl">${ys}</b></span>`
-      : `${f.map(x => Array(x.k).fill(x.p).join(' <span class="plus">﬩</span> ')).join(' <span class="plus">﬩</span> ')} = <b class="r-big">${ys}</b>${findBtn(ys)}`;
+      : `<span class="math">${f.map(x => Array(x.k).fill(x.p).join(' <span class="plus">﬩</span> ')).join(' <span class="plus">﬩</span> ')} = <b class="r-big">${ys}</b></span>${findBtn(ys)}`;
 
     // מקור
     const mk = G.makor(n);
@@ -300,14 +431,14 @@
     } else {
       const mapping = mk.map.map(x => `${x.p}→<b>${x.idx}</b>${sup(x.k)}`).join(' · ');
       $('primeMakor').innerHTML =
-        `<div class="sub" style="direction:ltr;text-align:right">${mapping}</div>
-         ${mk.map.map(x => Array(x.k).fill(x.idx).join(' × ')).join(' × ')} = <b class="r-big">${mk.value}</b>${findBtn(mk.value)}`;
+        `<div class="sub math-block">${mapping}</div>
+         <span class="math">${mk.map.map(x => Array(x.k).fill(x.idx).join(' × ')).join(' × ')} = <b class="r-big">${mk.value}</b></span>${findBtn(mk.value)}`;
     }
 
     // יסוד + מקור
     if (mk && ys != null) {
       const t = ys + mk.value;
-      $('primeYM').innerHTML = `${ys} <span class="plus">﬩</span> ${mk.value} = <b class="r-big">${t}</b>${findBtn(t)}`;
+      $('primeYM').innerHTML = `<span class="math">${ys} <span class="plus">﬩</span> ${mk.value} = <b class="r-big">${t}</b></span>${findBtn(t)}`;
     } else $('primeYM').innerHTML = '<span class="sub">—</span>';
   }
 
@@ -420,10 +551,10 @@
     const nums = $('diffInput').value.split(/[,\s]+/).map(Number).filter(x => !isNaN(x));
     if (nums.length < 2) { $('diffResult').innerHTML = '<span class="sub">הזן לפחות שני מספרים.</span>'; return; }
     const tri = G.differenceTriangle(nums);
-    const rows = tri.map(r => `<div class="r">${r.join('  ')}</div>`).join('');
+    const rows = tri.map(r => `<div class="r math">${r.join('  ')}</div>`).join('');
     const base = tri[tri.length - 1];
     $('diffResult').innerHTML = `<div class="dots">${rows}</div>
-      <div class="eq-note">בסיס הסדרה: <b class="hl">${base.join(', ')}</b></div>`;
+      <div class="eq-note">בסיס הסדרה: <b class="hl math">${base.join(', ')}</b></div>`;
   }
 
   // ---- חיפוש בתנ"ך ----
@@ -517,7 +648,8 @@
       $('searchMethod').value = method;
       switchTab('search');
       if (!S.ready) initSearch(); else runSearch();
-    }
+    },
+    renderShareCard, shareText, shareUrl   // חשוף לבדיקה/שיתוף
   };
 
   // ---- טאבים ----
@@ -525,6 +657,9 @@
     document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
     document.querySelectorAll('.tab').forEach(t => t.hidden = (t.id !== 'tab-' + name));
     if (name === 'search') { if (!S.ready) initSearch(); else runSearch(); }
+    // מעבר לטאב תוצאות עם ערך אמיתי = פעולה יזומה שהסתיימה. switchTab נקראת גם מהעוגן שב-URL
+    // בטעינה, ולכן הבדיקה מושהית ל-_rateReady — שנדלק רק אחרי שהטעינה הראשונה הסתיימה.
+    if (_rateReady && currentNum) maybeRatePrompt();
   }
 
   function round(x){ return Math.round(x*1000)/1000; }
@@ -532,7 +667,11 @@
   // פורמט מספרים גדולים: מפרידי אלפים (גם למחרוזות BigInt מההכאה)
   function fmtNum(v){
     if (typeof v === 'string') return v.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-    if (typeof v === 'number' && Math.abs(v) >= 1000000) return v.toLocaleString('en-US');
+    if (typeof v === 'number') {
+      if (!Number.isFinite(v)) return '—';                       // חלוקה באפס
+      if (!Number.isInteger(v)) v = Math.round(v * 1000) / 1000;  // עיגול שברים (חילוק)
+      if (Math.abs(v) >= 1000000) return v.toLocaleString('en-US');
+    }
     return v;
   }
 
@@ -591,13 +730,424 @@
     document.querySelectorAll('#sizeRow .size-opt').forEach(b => b.classList.toggle('active', parseFloat(b.dataset.v) === currentScale()));
   }
 
+  // מספר ה-build לצד גרסת התוכן — לאבחון תקלות. נקרא מ-sw.js במקום מקבוע נפרד, כדי
+  // שיהיה מקור-אמת יחיד: sw.js ממילא מועלה בכל פריסה, ולכן המספר לא יכול להישאר מאחור
+  // ולשקר. עובד גם ב-APK (sw.js צרוב בתוכו) ובאופליין (הקובץ בקאש).
+  function showBuild() {
+    const el = $('clBuild'); if (!el) return;
+    fetch('sw.js', { cache: 'no-cache' })
+      .then(r => r.text())
+      .then(t => { const m = t.match(/gematria-v(\d+)/); if (m) el.textContent = '· גרסת בנייה ' + m[1]; })
+      .catch(() => {});
+  }
+
+  // ---- שיתוף — לפי הטאב הפעיל, עם קישור שטוען את אותו ערך ----------------------
+  // הקישור מצביע תמיד לאתר הציבורי (ב-APK/median ה-origin אינו gematria.lishkod.app).
+  const SHARE_BASE = 'https://gematria.lishkod.app/';
+  function activeTabName() { const b = document.querySelector('.tabs button.active'); return b ? b.dataset.tab : 'values'; }
+
+  // המרת ערך מרשימת הרב (HTML) לטקסט וואטסאפ: <b>→*, וניקוי הערות-עבודה ???…???.
+  // הרווחים מוצאים אל מחוץ לכוכביות כי וואטסאפ לא מדגיש כשיש רווח צמוד לכוכבית.
+  function htmlToWA(html) {
+    return String(html)
+      .replace(/<b>(\s*)([\s\S]*?)(\s*)<\/b>/gi, (m, a, core, b) => core.trim() ? a + '*' + core.trim() + '*' + b : a + b)
+      .replace(/<[^>]+>/g, '')
+      .replace(/\s*\?{2,}[^?]*\?{2,}\s*/g, ' ')      // ניקוי אוטומטי של הערות-עבודה (רשת ביטחון חלקית)
+      .replace(/\s+/g, ' ').trim();
+  }
+  function ravListText(n) {
+    const e = (VALUES_LIST && VALUES_LIST[n]) || [];
+    return e.map(x => '• ' + htmlToWA(x)).filter(s => s.length > 2).join('\n');
+  }
+
+  function shareText() {
+    const tab = activeTabName(), w = currentText.trim();
+    if (!w && !currentNum) return '';
+    const hasLetters = !!G.onlyLetters(w);
+    // טאב הערכים + יש אותיות (מילה בודדת או ביטוי־מילים כמו "דוד ﬩ הלל") → ערך הכרחי + רשימת הרב.
+    if (tab === 'values' && hasLetters) {
+      const total = methodValue(G.hechrechi);
+      const rav = Number.isInteger(total) ? ravListText(total) : '';       // רשימת הערכים של הרב, אם יש
+      if (rav) return `✦ ${w} = ${fmtNum(total)}\n\n${rav}`;
+      return `${w} — הכרחי ${fmtNum(total)}, סידורי ${fmtNum(methodValue(G.siduri))}, קטן ${fmtNum(methodValue(G.katan))}, מילוי ${fmtNum(methodValue(t => G.milui(t, miluiOpts)))}`;
+    }
+    if (currentExpr) return `${w} = ${fmtNum(currentResult)}`;              // ביטוי מספרי (בלי אותיות)
+    if (tab === 'primes' && Number.isInteger(currentNum) && currentNum >= 2) {
+      const f = G.factorize(currentNum);
+      return `${currentNum} = ${f.map(x => x.p + (x.k > 1 ? '^' + x.k : '')).join(' × ')}`;
+    }
+    return hasLetters ? `${w} = ${currentNum}` : (w || String(currentNum));   // שאר הטאבים: ערך + קישור
+  }
+
+  // קישור קצר ונקי: הערך מקודד ל-base64url (ASCII בלבד, בלי %D7) — כי מנגנון השיתוף
+  // מקדד אותיות עבריות בכתובת ל-%D7, ו-base64url שורד כל מסלול שיתוף ונפתח על אותו ערך.
+  function b64uEnc(s) {
+    let bin = ''; new TextEncoder().encode(s).forEach(b => bin += String.fromCharCode(b));
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function b64uDec(b) {
+    b = b.replace(/-/g, '+').replace(/_/g, '/'); while (b.length % 4) b += '=';
+    const bin = atob(b), u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(u8);
+  }
+  function shareUrl() {
+    const tab = activeTabName(), qs = [];
+    if (currentText.trim()) qs.push('g=' + b64uEnc(currentText.trim()));
+    if (tab === 'search') qs.push('s=' + searchScope);
+    return SHARE_BASE + (qs.length ? '?' + qs.join('&') : '') + '#' + tab;
+  }
+
+  function shareToast(msg) {
+    let t = $('shareToast');
+    if (!t) { t = el('div'); t.id = 'shareToast'; document.body.appendChild(t); }
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 1800);
+  }
+
+  // dataURL → File, סינכרוני (שומר על user-activation לקריאת navigator.share ב-iOS)
+  function dataURLtoFile(dataURL, name) {
+    const [head, b64] = dataURL.split(',');
+    const mime = (head.match(/:(.*?);/) || [])[1] || 'image/png';
+    const bin = atob(b64), u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return new File([u8], name, { type: mime });
+  }
+
+  async function shareCurrent() {
+    const text = shareText(), url = shareUrl();
+    // הקישור משולב בתוך הטקסט (לא בשדה url הנפרד) — שדה url של Web Share מנורמל תמיד ל-%D7,
+    // ואילו טקסט חופשי משמר את האותיות העבריות קריאות (וואטסאפ מזהה ומקשר את ה-URL בתוכו).
+    const payload = text ? `${text}\n\n${url}` : url;
+    let file = null;
+    try { const cv = await renderShareCard(); file = dataURLtoFile(cv.toDataURL('image/png'), 'gematria.png'); } catch (_) {}
+    // 1) שיתוף עם תמונה (נייד/median)
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], text: payload, title: 'מחשבון גימטריא' }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    // 2) שיתוף טקסט+קישור בלבד
+    if (navigator.share) {
+      try { await navigator.share({ title: 'מחשבון גימטריא', text: payload }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    // 3) גיבוי (דסקטופ): הורדת התמונה + העתקת הטקסט+קישור
+    if (file) {
+      try { const a = el('a'); a.href = URL.createObjectURL(file); a.download = 'gematria.png';
+        document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } catch (_) {}
+    }
+    const sh = $('shareBtn'); if (sh) { sh.classList.add('done'); setTimeout(() => sh.classList.remove('done'), 1200); }
+    try { await navigator.clipboard.writeText(payload); shareToast(file ? 'התמונה ירדה · הטקסט הועתק ✓' : 'הועתק ✓'); }
+    catch (_) { shareToast(file ? 'התמונה ירדה' : ('הקישור: ' + url)); }
+  }
+
+  // ---- כרטיס שיתוף מעוצב (canvas → PNG) --------------------------------------
+  function roundRectPath(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+  // מקטין גופן עד שהטקסט נכנס לרוחב
+  function fitFont(ctx, text, weight, family, size, maxW) {
+    do { ctx.font = `${weight} ${size}px ${family}`; if (ctx.measureText(text).width <= maxW) break; size -= 4; } while (size > 20);
+    return size;
+  }
+
+  async function renderShareCard() {
+    const cs = getComputedStyle(document.documentElement);
+    const col = (n, d) => (cs.getPropertyValue(n).trim() || d);
+    const C = {
+      bg: col('--bg', '#0d0b07'), card: col('--card', '#1f1a11'), accent: col('--accent', '#e3bd57'),
+      ink: col('--text', '#fbf7ee'), muted: col('--muted', '#d2c6a6'), line: col('--border', '#f5e6c026'),
+      tanakh: (cs.getPropertyValue('--font-tanakh').trim() || "'Keter YG'"), UI: "'Assistant'",
+    };
+    try { await Promise.all([document.fonts.load(`700 120px ${C.tanakh}`), document.fonts.load(`800 48px ${C.UI}`)]); await document.fonts.ready; } catch (_) {}
+
+    const tab = activeTabName(), w = currentText.trim(), hasWord = !!G.onlyLetters(w);
+    // כרטיס ערכי-המילה = מקיף: המילה + כל שיטות הגימטריא (כולל ביטוי־מילים כמו "דוד ﬩ הלל",
+    // שכל שיטה מחושבת עליו). שאר הטאבים = כרטיס מרוכז 1080².
+    const full = (tab === 'values' && hasWord);
+    const S = 1080, H = full ? 1350 : 1080, pad = 64, cx = S / 2, maxW = S - 2 * pad - 90;
+    const cv = document.createElement('canvas'); cv.width = S; cv.height = H;
+    const ctx = cv.getContext('2d');
+
+    ctx.fillStyle = C.bg; ctx.fillRect(0, 0, S, H);
+    roundRectPath(ctx, pad, pad, S - 2 * pad, H - 2 * pad, 44);
+    ctx.fillStyle = C.card; ctx.fill(); ctx.strokeStyle = C.line; ctx.lineWidth = 2; ctx.stroke();
+    ctx.textAlign = 'center'; ctx.direction = 'rtl'; ctx.textBaseline = 'alphabetic';
+
+    ctx.fillStyle = C.accent; ctx.font = `800 40px ${C.UI}`;
+    ctx.fillText('מחשבון גימטריא ✦', cx, pad + 96);
+    ctx.strokeStyle = C.line; ctx.beginPath(); ctx.moveTo(pad + 60, pad + 132); ctx.lineTo(S - pad - 60, pad + 132); ctx.stroke();
+
+    const big = (t, y, colr, fam, wght, size) => { fitFont(ctx, t, wght, fam, size, maxW); ctx.fillStyle = colr; ctx.fillText(t, cx, y); };
+
+    if (full) {
+      drawFullValues(ctx, cx, pad, S, C);
+    } else if (tab === 'figurate' && Number.isInteger(currentNum) && currentNum >= 1) {
+      drawFigCard(ctx, cx, pad, S, C.accent, C.ink, C.muted, C.line, C.tanakh, C.UI, maxW);
+    } else if (currentExpr) {
+      big(w, 430, C.ink, C.tanakh, 700, 108);
+      ctx.fillStyle = C.muted; ctx.font = `600 40px ${C.UI}`; ctx.fillText('תוצאה', cx, 560);
+      big(fmtNum(currentResult) + '', 700, C.accent, C.UI, 800, 168);
+    } else if (tab === 'primes' && Number.isInteger(currentNum) && currentNum >= 2) {
+      const f = G.factorize(currentNum);
+      const fac = f.map(x => x.p + (x.k > 1 ? '^' + x.k : '')).join(' × ');
+      if (hasWord) {                                          // מילה: המילה בראש, ואז הערך ופירוקו
+        big(w, 370, C.ink, C.tanakh, 700, 120);
+        ctx.fillStyle = C.muted; ctx.font = `600 36px ${C.UI}`; ctx.fillText('ערך', cx, 495);
+        big(String(currentNum), 620, C.accent, C.UI, 800, 140);
+        ctx.fillStyle = C.muted; ctx.font = `600 36px ${C.UI}`; ctx.fillText('פירוק לגורמים ראשוניים', cx, 745);
+        ctx.direction = 'ltr'; big(fac, 850, C.ink, C.UI, 700, 96); ctx.direction = 'rtl';
+      } else {
+        big(String(currentNum), 460, C.ink, C.tanakh, 700, 150);
+        ctx.fillStyle = C.muted; ctx.font = `600 40px ${C.UI}`; ctx.fillText('פירוק לגורמים ראשוניים', cx, 590);
+        ctx.direction = 'ltr'; big(fac, 700, C.accent, C.UI, 800, 120); ctx.direction = 'rtl';
+      }
+    } else {
+      big(w || String(currentNum), 480, C.ink, C.tanakh, 700, 130);
+      big(String(currentNum), 700, C.accent, C.UI, 800, 190);
+    }
+
+    ctx.fillStyle = C.accent; ctx.font = `700 34px ${C.UI}`; ctx.direction = 'ltr'; ctx.textAlign = 'center';
+    ctx.fillText('gematria.lishkod.app', cx, H - pad - 54);
+    ctx.direction = 'rtl';
+    return cv;
+  }
+
+  // כרטיס ערכי-מילה מקיף: המילה, ההכרחי, ואז כל השיטות בשתי עמודות.
+  const SHARE_SHORT = { 'מילוי (שמי)': 'מילוי',
+    'קטן מספרי אחרון': 'קטן אחרון', 'מספר אותיות': 'אותיות', 'מספר מילים': 'מילים' };
+  function drawFullValues(ctx, cx, pad, S, C) {
+    const w = currentText.trim(), maxW = S - 2 * pad - 90;
+    const total = String(fmtNum(methodValue(G.hechrechi)));           // אם ביטוי — ההכרחי מחושב על הביטוי
+    fitFont(ctx, w, 700, C.tanakh, 130, maxW); ctx.fillStyle = C.ink; ctx.fillText(w, cx, pad + 268);
+    fitFont(ctx, total, 800, C.UI, 130, maxW); ctx.fillStyle = C.accent; ctx.fillText(total, cx, pad + 440);
+    ctx.fillStyle = C.muted; ctx.font = `600 34px ${C.UI}`; ctx.fillText('ערך הכרחי', cx, pad + 490);
+    ctx.strokeStyle = C.line; ctx.beginPath(); ctx.moveTo(pad + 60, pad + 540); ctx.lineTo(S - pad - 60, pad + 540); ctx.stroke();
+
+    const items = METHODS.filter(m => m.key !== 'hechrechi').map(m => ({ name: SHARE_SHORT[m.name] || m.name, v: methodValue(m.fn, m.count) }));
+    const half = Math.ceil(items.length / 2), y0 = pad + 616, step = 64;
+    const innerL = pad + 60, innerR = S - pad - 60;
+    const geo = [{ nameX: innerR, valX: cx + 24 }, { nameX: cx - 24, valX: innerL }];   // ימין, שמאל
+    items.forEach((it, i) => {
+      const g = geo[i < half ? 0 : 1], y = y0 + (i % half) * step;
+      ctx.direction = 'rtl'; ctx.textAlign = 'right';
+      fitFont(ctx, it.name, 600, C.UI, 33, 220); ctx.fillStyle = C.ink; ctx.fillText(it.name, g.nameX, y);
+      ctx.direction = 'ltr'; ctx.textAlign = 'left';
+      fitFont(ctx, String(fmtNum(it.v)), 700, C.UI, 33, 150); ctx.fillStyle = C.accent; ctx.fillText(String(fmtNum(it.v)), g.valX, y);
+    });
+    ctx.direction = 'rtl'; ctx.textAlign = 'center';
+  }
+
+  // כרטיס לטאב הצורניים — מצייר את הצורה עצמה בנקודות
+  function drawFigCard(ctx, cx, pad, S, accent, ink, muted, line, tanakh, UI, maxW) {
+    const n = currentNum;
+    const hits = G.identifyFigurate(n);
+    ctx.fillStyle = ink; ctx.font = `700 120px ${tanakh}`; ctx.fillText(String(n), cx, pad + 260);
+    if (!hits.length) {
+      ctx.fillStyle = muted; ctx.font = `600 40px ${UI}`; ctx.fillText('אינו מספר צורני', cx, pad + 340); return;
+    }
+    const h = hits[0], rows = figRows(h.type, h.index);
+    ctx.fillStyle = muted; ctx.font = `600 42px ${UI}`;
+    ctx.fillText(`${G.FIGURATE[h.type].he} ה-${h.index}`, cx, pad + 340);
+    if (!rows) return;
+    // ציור נקודות ממורכזות
+    const areaY = pad + 400, areaH = S - pad - 140 - areaY, maxCols = Math.max(...rows);
+    const gap = Math.min(46, Math.floor((maxW) / (maxCols + 1)), Math.floor(areaH / (rows.length + 1)));
+    const r = Math.max(5, Math.floor(gap * 0.32));
+    const totalH = (rows.length - 1) * gap;
+    let y = areaY + (areaH - totalH) / 2;
+    ctx.fillStyle = accent;
+    rows.forEach(cols => {
+      const rowW = (cols - 1) * gap, x0 = cx - rowW / 2;
+      for (let i = 0; i < cols; i++) { ctx.beginPath(); ctx.arc(x0 + i * gap, y, r, 0, 7); ctx.fill(); }
+      y += gap;
+    });
+  }
+
   function openSettings() { buildSettings(); $('settingsOverlay').hidden = false; }
   function closeSettings() { $('settingsOverlay').hidden = true; }
+
+  // ---- באנר "מה חדש" (בשיטת לִשְׁקֹד) ------------------------------------------
+  // כרטיס תחתון לא-חוסם, פעם אחת לכל גרסה. מספר הגרסה חי ב-.cl-latest של היסטוריית
+  // הגרסאות — כך שהבאנר עולה רק כשבאמת נוסף תוכן חדש (ולא בכל פריסת תיקונים).
+  // למשתמש חדש לא מציגים כלום (אין מה להשלים) — רק רושמים בשקט את גרסתו.
+  const WN_KEY = 'gemWnVer';
+  function _wnCurrentVer() {
+    try { const el = document.querySelector('.changelog .cl-latest');
+      const m = el && (el.textContent || '').match(/גרסה\s+([\d.]+)/); return m ? m[1] : ''; }
+    catch (_) { return ''; }
+  }
+  // מפתח בר-השוואה: "1.0.31" → "00001.00000.00031"
+  const _wnKeyOf = v => String(v).split('.').map(n => String(n).padStart(5, '0')).join('.');
+
+  // זיהוי משתמש חוזר שאין לו עדיין גרסה שמורה (כלומר: היה כאן לפני שהמנגנון הזה הופעל).
+  // בלעדיו הוא היה נחשב "חדש" ומפספס את הבאדנר על הגרסה הראשונה שבה המנגנון עלה.
+  // שני סימנים: (1) מפתח הגדרות קיים; (2) הדף כבר נשלט ע"י service worker — מה שקורה רק
+  // בביקור חוזר (בביקור ראשון ה-SW עוד מתקין בזמן ש-initWhatsNew רץ).
+  const WN_LEGACY_KEYS = ['gemTheme', 'gemScale', 'gemFont', 'gemInstallDismissed'];
+  function _wnReturningUser() {
+    try {
+      if (WN_LEGACY_KEYS.some(k => localStorage.getItem(k) !== null)) return true;
+      if (navigator.serviceWorker && navigator.serviceWorker.controller) return true;
+      return false;
+    } catch (_) { return false; }
+  }
+
+  function wnOpenHistory() {
+    try {
+      openSettings();
+      setTimeout(() => {
+        const d = document.querySelector('#settingsOverlay .changelog');
+        if (!d) return;
+        d.open = true;
+        (d.querySelector('summary') || d).scrollIntoView({ block: 'center', behavior: 'auto' });
+      }, 140);
+    } catch (_) {}
+  }
+
+  // ══════════════════════════════════════════════════
+  // באנר דירוג בחנות — אותם כללים כמו בלשקוד
+  // ══════════════════════════════════════════════════
+  // גוגל אוסרת לבקש דירוג *חיובי*, להציע תמורה, או לסנן משתמשים לא מרוצים הצידה —
+  // ולכן הנוסח ניטרלי לגמרי והכפתור מוביל ישר לדף בחנות.
+  //
+  // שלושה שערים, בדיוק כמו בלשקוד:
+  //   1. רק מי שהתקין מהחנות (האפליקציה הארוזה) — בדפדפן אין מה לדרג.
+  //   2. ותק: לפחות 3 ימים *שונים* שבהם האפליקציה נפתחה. להתקנה טרייה אין עדיין מה לדרג.
+  //   3. תדירות: שתי בקשות לכל היותר, בהפרש של חודש. לחיצה על "לדירוג" = לא לשאול שוב לעולם.
+  // ונקודת ההפעלה: אחרי פעולה *יזומה* שהסתיימה (פתיחת פירוט שיטה / חיפוש בתנ״ך שהחזיר תוצאות),
+  // אף פעם לא בטעינה, פעם אחת למושב, ורק כשהמסך פנוי.
+  let _rateReady = false;
+  const RATE_KEY = 'gemRate', RATE_DAYS_KEY = 'gemDays';
+  const RATE_URL = 'https://play.google.com/store/apps/details?id=app.lishkod.gematria';
+  let _rateShownThisSession = false;
+
+  function _rateState() {
+    try { return JSON.parse(localStorage.getItem(RATE_KEY) || '{}') || {}; } catch (_) { return {}; }
+  }
+  function _rateSave(o) { try { localStorage.setItem(RATE_KEY, JSON.stringify(o)); } catch (_) {} }
+
+  // ימים שונים שבהם האפליקציה הארוזה נפתחה. מקומי בלבד — זו היכרות המכשיר עם האפליקציה,
+  // לא עובדה על המשתמש, ולא נשלחת לשום מקום.
+  function _rateDaysUsed() {
+    try {
+      if (!_rateIsApp()) return 0;
+      const d = new Date();
+      const today = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      let a = []; try { a = JSON.parse(localStorage.getItem(RATE_DAYS_KEY) || '[]') || []; } catch (_) { a = []; }
+      if (!a.includes(today)) { a.push(today); if (a.length > 10) a = a.slice(-10); localStorage.setItem(RATE_DAYS_KEY, JSON.stringify(a)); }
+      return a.length;
+    } catch (_) { return 0; }
+  }
+
+  // האפליקציה הארוזה: sync-www.js מטביע class="median" על <html> בבנייה, וכך גם עטיפת Median/GoNative.
+  // ‏embedded = מוטמעת בתוך אוצריא/לשקוד — שם לא מציגים כלום.
+  function _rateIsApp() {
+    const h = document.documentElement;
+    return h.classList.contains('median') && !h.classList.contains('embedded');
+  }
+
+  function rateEligible() {
+    if (!_rateIsApp()) return false;
+    const p = _rateState();
+    if (p.rDone || (p.rNo || 0) >= 2) return false;
+    if (p.rTs && Date.now() - p.rTs < 30 * 86400000) return false;   // בקשה שנייה ואחרונה, חודש אחרי
+    return _rateDaysUsed() >= 3;
+  }
+
+  // נקודת הכניסה היחידה. נקראת אחרי פעולה שהסתיימה, אף פעם לא בטעינה.
+  function maybeRatePrompt(delay) {
+    if (_rateShownThisSession) return;
+    try {
+      if (!rateEligible()) return;
+      // נכנעים לכל מה שכבר על המסך
+      const ov = $('settingsOverlay');
+      if (ov && !ov.hidden && getComputedStyle(ov).display !== 'none') return;
+      if (document.getElementById('whatsnew-banner')) return;     // "מה חדש" מנצח — הוא זה שמספר על החנות
+      if (document.getElementById('rate-banner')) return;
+      const ib = $('installBanner');
+      if (ib && !ib.hidden) return;
+      _rateShownThisSession = true;
+      setTimeout(() => { try { showRatePrompt(); } catch (_) {} }, delay || 1200);
+    } catch (_) {}
+  }
+
+  function showRatePrompt() {
+    if (document.getElementById('rate-banner')) return;
+    const p = _rateState(); p.rTs = Date.now(); _rateSave(p);
+
+    const wrap = el('div'); wrap.id = 'rate-banner';
+    const card = el('div', 'rb-card');
+    const txt = el('div', 'rb-txt');
+    const t = el('span', 'rb-title'); t.textContent = 'נהנים מהמחשבון?';
+    const sub = el('span', 'rb-sub'); sub.textContent = 'דירוג בחנות עוזר לאחרים למצוא את האפליקציה.';
+    txt.appendChild(t); txt.appendChild(sub);
+    const actions = el('div', 'rb-actions');
+    const go = el('button', 'rb-go'); go.textContent = 'לדירוג';
+    const no = el('button', 'rb-no'); no.textContent = 'לא עכשיו';
+    actions.appendChild(go); actions.appendChild(no);
+    card.appendChild(txt); card.appendChild(actions);
+    wrap.appendChild(card);
+    document.body.appendChild(wrap);
+
+    const close = () => {
+      wrap.classList.add('rb-out');
+      setTimeout(() => { if (wrap.parentNode) wrap.remove(); }, 320);
+    };
+    no.onclick = () => { const q = _rateState(); q.rNo = (q.rNo || 0) + 1; _rateSave(q); close(); };
+    go.onclick = () => {
+      const q = _rateState(); q.rDone = true; _rateSave(q);   // נשאל ופעל → לא לשאול שוב
+      try { window.open(RATE_URL, '_blank', 'noopener'); } catch (_) { location.href = RATE_URL; }
+      close();
+    };
+  }
+
+  function initWhatsNew() {
+    try {
+      const cur = _wnCurrentVer(); if (!cur) return;
+      const seen = localStorage.getItem(WN_KEY) || '';
+      // משתמש חדש לגמרי → רישום שקט, אין מה להשלים. משתמש חוזר בלי גרסה שמורה → כן מציגים.
+      if (!seen && !_wnReturningUser()) { localStorage.setItem(WN_KEY, cur); return; }
+      if (seen && _wnKeyOf(seen) >= _wnKeyOf(cur)) return;             // כבר מעודכן
+      // הצצה = פריטי הגרסה החדשה ביותר (הרשימה המלאה במרחק לחיצה)
+      const ver = document.querySelector('.changelog .cl-ver');
+      const items = ver ? [...ver.querySelectorAll('.cl-list li')].map(li => (li.textContent || '').trim()).filter(Boolean) : [];
+      if (!items.length) { localStorage.setItem(WN_KEY, cur); return; }
+      setTimeout(() => { if (!document.getElementById('whatsnew-banner')) _wnBuild(items, cur); }, 1200);
+    } catch (_) {}
+  }
+
+  function _wnBuild(items, cur) {
+    try {
+      const seal = () => { try { localStorage.setItem(WN_KEY, cur); } catch (_) {} };
+      const wrap = el('div'); wrap.id = 'whatsnew-banner';
+      const card = el('div', 'wn-card');
+      const head = el('div', 'wn-head');
+      const title = el('span', 'wn-title'); title.textContent = '🎁 מה חדש בגימטריא';
+      const x = el('button', 'wn-x'); x.setAttribute('aria-label', 'סגירה'); x.textContent = '✕';
+      head.appendChild(title); head.appendChild(x);
+      const body = el('div', 'wn-body');
+      const ul = el('ul', 'wn-list');
+      items.slice(0, 3).forEach(t => { const li = el('li'); li.textContent = t; ul.appendChild(li); });
+      body.appendChild(ul);
+      const actions = el('div', 'wn-actions');
+      const go = el('button', 'wn-go'); go.textContent = 'כל מה שחדש ›';
+      const ok = el('button', 'wn-ok'); ok.textContent = 'הבנתי';
+      actions.appendChild(go); actions.appendChild(ok);
+      card.appendChild(head); card.appendChild(body); card.appendChild(actions);
+      wrap.appendChild(card); document.body.appendChild(wrap);
+      const dismiss = () => { seal(); wrap.classList.add('wn-out'); setTimeout(() => { try { wrap.remove(); } catch (_) {} }, 300); };
+      x.addEventListener('click', dismiss);
+      ok.addEventListener('click', dismiss);
+      go.addEventListener('click', () => { dismiss(); wnOpenHistory(); });
+    } catch (_) {}
+  }
 
   // ---- אתחול ----
   function init() {
     // מספר גרסה במסך ההגדרות
-    if ($('appVersion')) $('appVersion').textContent = APP_VERSION;
 
     // מילוי בורר סוגי צורניים
     const sel = $('figType');
@@ -609,8 +1159,9 @@
     if ($('settingsOverlay')) $('settingsOverlay').addEventListener('click', e => { if (e.target === $('settingsOverlay')) closeSettings(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('settingsOverlay') && !$('settingsOverlay').hidden) closeSettings(); });
 
-    $('mainInput').addEventListener('input', refresh);
+    $('mainInput').addEventListener('input', () => { heifyPlus($('mainInput')); refresh(); });
     if ($('clearInput')) $('clearInput').addEventListener('click', () => { $('mainInput').value = ''; refresh(); $('mainInput').focus(); });
+    if ($('shareBtn')) $('shareBtn').addEventListener('click', shareCurrent);
     $('opA').addEventListener('input', renderHakaahPratit);
     $('opB').addEventListener('input', renderHakaahPratit);
     $('figType').addEventListener('change', renderFigGen);
@@ -628,10 +1179,16 @@
 
     // דיפ-לינק: ?q=טקסט  ו-#tab
     const params = new URLSearchParams(location.search);
-    if (params.get('q')) $('mainInput').value = params.get('q');
+    // g = ערך מקודד base64url (הקישור החדש); q = טקסט גולמי (תאימות לקישורים ישנים)
+    if (params.get('g')) { try { $('mainInput').value = b64uDec(params.get('g')); } catch (_) {} }
+    else if (params.get('q')) { $('mainInput').value = params.get('q'); }
+    heifyPlus($('mainInput'));
     refresh();
     if (params.get('v')) $('searchValue').value = params.get('v'); // אחרי refresh, שלא יידרס
     loadValuesList();
+    // חימום פונטים לכרטיס השיתוף — כדי שהרינדור בזמן לחיצה יהיה מיידי (שומר user-activation)
+    try { const tf = getComputedStyle(document.documentElement).getPropertyValue('--font-tanakh').trim() || "'Keter YG'";
+      document.fonts.load(`700 120px ${tf}`); document.fonts.load(`800 48px 'Assistant'`); } catch (_) {}
     const sc = params.get('s');
     if (['words','phrases','verses'].includes(sc)) {
       searchScope = sc;
@@ -639,6 +1196,9 @@
     }
     const tab = (location.hash || '').replace('#', '');
     if (['values','ops','primes','figurate','series','search'].includes(tab)) switchTab(tab);
+    showBuild();      // מספר ה-build בשורת היסטוריית הגרסאות
+    initWhatsNew();   // באנר "מה חדש" — פעם אחת לכל גרסה (לא למשתמש חדש)
+    setTimeout(() => { _rateReady = true; }, 2500);   // באנר הדירוג אף פעם לא בטעינה
   }
   document.addEventListener('DOMContentLoaded', init);
 })();
