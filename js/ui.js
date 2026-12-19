@@ -726,8 +726,20 @@
     if (shown !== 'dark') h.classList.add(shown);
     const mc = document.querySelector('meta[name=theme-color]');
     if (mc && THEME_BG[shown]) mc.content = THEME_BG[shown];
+    syncSystemBars(shown);
     themeUiSync();
     themeAutoArm();
+  }
+  // אנדרואיד 15 כופה edge-to-edge, ולכן סרגל המצב שקוף ואייקוניו נצבעים לפי ערכת
+  // הנושא הנייטיב — לא לפי מה שה-WebView מצייר. עד עכשיו האפליקציה הייתה תמיד כהה
+  // וזה לא הורגש; משנעשה "אוטומטי" לברירת המחדל, ערכה בהירה ביום הייתה מקבלת
+  // אייקונים לבנים על רקע קרם. מודיעים לנייטיב מה מוצג.
+  // שימו לב להיפוך בשמות: ב-Capacitor הערך 'DARK' פירושו אייקונים בהירים (לרקע כהה).
+  const DARK_THEMES = ['dark', 'neurim-dark', 'contrast'];
+  function syncSystemBars(shown) {
+    const SB = _capPlugin('SystemBars');
+    if (!SB || !SB.setStyle) return;
+    try { SB.setStyle({ style: DARK_THEMES.includes(shown) ? 'DARK' : 'LIGHT' }); } catch (_) { }
   }
   function setTheme(t) {
     const b = themeParts(t).b; if (b) localStorage.setItem('gemThemeB', b);
@@ -1347,7 +1359,7 @@
     }
     const tab = (location.hash || '').replace('#', '');
     if (['values','ops','primes','figurate','series','search'].includes(tab)) switchTab(tab);
-    themeAutoArm();   // דריכת המעבר בזריחה/שקיעה — הסקריפט שב-head כבר צבע, כאן רק קובעים את הטיימר
+    applyTheme();   // הסקריפט שב-head כבר צבע; כאן נדרך המעבר בזריחה/שקיעה ומסונכרן סרגל המצב
     checkLishkodInstalled();   // נבדק פעם אחת, כדי שהלחיצה תהיה מיידית
     initLishkodLinks();
     showBuild();      // מספר ה-build בשורת היסטוריית הגרסאות
