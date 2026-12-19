@@ -694,13 +694,17 @@
     return STORED_IDS.includes(t) ? t : (t ? 'dark' : 'auto');
   }
   // הערכה שמוצגת בפועל (אוטומטי → בהיר/כהה לפי השמש)
+  // מצב מוטמע: לשקוד שלח ערכה מוכנה ב-?theme= — היא גוברת על הכול, והטיימר האוטומטי
+  // לא יחליף אותה מתחת לידיים.
+  const THEME_OVERRIDE = SUN.override || null;
   function shownTheme() {
+    if (THEME_OVERRIDE) return THEME_OVERRIDE;
     const t = currentTheme();
     if (t !== 'auto' && t !== 'neurim-auto') return t;
     const day = SUN.isDay ? SUN.isDay() : true;
     return (t === 'neurim-auto' ? 'neurim-' : '') + (day ? 'light' : 'dark');
   }
-  function themeIsAuto() { return /^(neurim-)?auto$/.test(currentTheme()); }
+  function themeIsAuto() { return !THEME_OVERRIDE && /^(neurim-)?auto$/.test(currentTheme()); }
   function themeParts(t) {
     t = t || 'dark';
     if (t === 'contrast') return { st: 'contrast', b: null };
@@ -713,7 +717,7 @@
 
   // מחיל את הערכה המוצגת על <html>. מסירה רק את מחלקות הערכה — median ו-embedded
   // חייבות לשרוד, אחרת באנר הדירוג וההתאמות של האפליקציה נופלים בשקט.
-  let _thShown = null;
+  let _thShown = SUN.shown || null;
   function applyTheme() {
     const shown = shownTheme();
     _thShown = shown;
@@ -1343,6 +1347,7 @@
     }
     const tab = (location.hash || '').replace('#', '');
     if (['values','ops','primes','figurate','series','search'].includes(tab)) switchTab(tab);
+    themeAutoArm();   // דריכת המעבר בזריחה/שקיעה — הסקריפט שב-head כבר צבע, כאן רק קובעים את הטיימר
     checkLishkodInstalled();   // נבדק פעם אחת, כדי שהלחיצה תהיה מיידית
     initLishkodLinks();
     showBuild();      // מספר ה-build בשורת היסטוריית הגרסאות
