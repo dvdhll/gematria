@@ -333,7 +333,8 @@
   // #library/ge-<id>: היום לשקוד פותח בזה את דף הבית של הספרייה (הוא מזהה רק את
   // הקידומת #library). כשלשקוד יוסיף ניתוב לספר בודד — אותו קישור ייפתח ישר בספר,
   // בלי לשנות כאן דבר.
-  const libBookUrl = (id, unit) => 'https://lishkod.app/#library/ge-' + id + (unit ? '/' + unit : '');
+  const libBookUrl = (id, unit, head) => 'https://lishkod.app/#library/ge-' + id +
+    (unit ? '/' + unit + (head ? '/' + encodeURIComponent(head) : '') : '');
 
   // LIBREF-START — כיוון הקישור ליחידה (מאמר / שער / פרק) בתוך הספר.
   // הפורמט של לשקוד (שיחת התיקונים, 19.12.2026): #library/<bookId>/<unit>, unit = המקום
@@ -403,6 +404,22 @@
     }
     return unitByName(u, q[1]);
   }
+  // פרק בתוך היחידה → מקטע שלישי: #library/<book>/<unit>/<heading>. heading = טקסט הכותרת כפי שהוא
+  // בטקסט — אותיות בלי גרש (שיחת התיקונים של לשקוד, 19.12.2026). כותרת שלא נמצאה → ראש היחידה,
+  // כך שהנפילה בטוחה. רק בספרים שבהם אומת שהפרקים הם כותרות בטקסט:
+  //   סוד הוי' ליראיו — פרקי שער הם כותרות "ב".."כג"; לפרק א אין כותרת → נשארים ביחידה.
+  const LIB_HEAD_BOOKS = new Set(['2014998464']);
+  function libChapter(id, unit, after) {
+    if (!LIB_HEAD_BOOKS.has(id)) return '';
+    // רק בשער ממוספר ("א. …"–"נ. …") — לא בפתיחה/הקדמה/תפלה ולא בנספח
+    const ut = (GE_TOC['ge-' + id].units[unit - 1] || '');
+    if (!/^[א-ת]{1,2}\. /.test(ut)) return '';
+    const t = after.split('(')[0].replace(_QUOTED, ' ');               // בלי הסוגריים הפנימיים ושם המאמר
+    const m = t.match(/(?:^|[\s,.])פ([א-ת]?)["״]([א-ת])(?![א-ת])/);
+    if (!m) return '';
+    const h = m[1] + m[2];
+    return h === 'א' ? '' : h;
+  }
   // LIBREF-END
   const _escRe = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const LIB_RE = new RegExp(LIB_BOOKS.map(([t]) => _escRe(t)).sort((a, b) => b.length - a.length).join('|'), 'g');
@@ -423,7 +440,8 @@
             LIB_RE.lastIndex = 0;
             const next = after.search(LIB_RE);                 // ספר נוסף באותו מראה מקום
             if (next >= 0) after = after.slice(0, next);
-            return `<a class="lib-ref" href="${libBookUrl(id, libUnit(id, before, after))}">${t}</a>`;
+            const unit = libUnit(id, before, after);
+            return `<a class="lib-ref" href="${libBookUrl(id, unit, unit ? libChapter(id, unit, after) : '')}">${t}</a>`;
           })
         : buf;
       buf = '';
