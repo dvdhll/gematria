@@ -1457,7 +1457,7 @@
       if (seen && _wnKeyOf(seen) >= _wnKeyOf(cur)) return;             // כבר מעודכן
       // הצצה = פריטי הגרסה החדשה ביותר (הרשימה המלאה במרחק לחיצה)
       const ver = document.querySelector('.changelog .cl-ver');
-      const items = ver ? [...ver.querySelectorAll('.cl-list li')].map(li => (li.textContent || '').trim()).filter(Boolean) : [];
+      const items = ver ? [...ver.querySelectorAll('.cl-list li')].filter(li => (li.textContent || '').trim()) : [];
       if (!items.length) { localStorage.setItem(WN_KEY, cur); return; }
       setTimeout(() => { if (!document.getElementById('whatsnew-banner')) _wnBuild(items, cur); }, 1200);
     } catch (_) {}
@@ -1474,7 +1474,7 @@
       head.appendChild(title); head.appendChild(x);
       const body = el('div', 'wn-body');
       const ul = el('ul', 'wn-list');
-      items.slice(0, 3).forEach(t => { const li = el('li'); li.textContent = t; ul.appendChild(li); });
+      items.slice(0, 3).forEach(li => ul.appendChild(li.cloneNode(true)));   // עותק של השורה — כולל קישור, אם יש
       body.appendChild(ul);
       const actions = el('div', 'wn-actions');
       const go = el('button', 'wn-go'); go.textContent = 'כל מה שחדש ›';
