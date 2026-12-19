@@ -333,7 +333,77 @@
   // #library/ge-<id>: היום לשקוד פותח בזה את דף הבית של הספרייה (הוא מזהה רק את
   // הקידומת #library). כשלשקוד יוסיף ניתוב לספר בודד — אותו קישור ייפתח ישר בספר,
   // בלי לשנות כאן דבר.
-  const libBookUrl = id => 'https://lishkod.app/#library/ge-' + id;
+  const libBookUrl = (id, unit) => 'https://lishkod.app/#library/ge-' + id + (unit ? '/' + unit : '');
+
+  // LIBREF-START — כיוון הקישור ליחידה (מאמר / שער / פרק) בתוך הספר.
+  // הפורמט של לשקוד (שיחת התיקונים, 19.12.2026): #library/<bookId>/<unit>, unit = המקום
+  // (מ-1) ברשימת היחידות של הספר — data/ge-toc.json, שהם שלחו. יחידה חסרה או לא מוכרת →
+  // הספר נפתח בתוכן העניינים, כך שקישור לספר בלבד תמיד בטוח.
+  // הכלל: מכוונים ליחידה רק בהתאמה ודאית. כל ספק (כולל ??? בטקסט) → קישור לספר בלבד.
+  // שבעים פני חן לא מכוון ליחידה: עוד אין לו טקסט בלשקוד.
+  // מה שמתחת ליחידה (פרק בתוך מאמר, הערה) לא ניתן לכתובת — נשאר כטקסט ליד הקישור.
+  let GE_TOC = null;
+  // הוי' / ה' — אותו שם בשני כתיבים ("עבדו את הוי' בשמחה" מול "עבדו את ה׳ בשמחה")
+  const _heNorm = t => t.replace(/[\u0591-\u05C7]/g, '').replace(/הוי['׳]/g, 'ה').replace(/[^א-ת]/g, '');
+  // "לו. גדולה תשובה…" → "גדולה תשובה…";  "פרק ב: דברי אהבה וחסד" → "דברי אהבה וחסד"
+  const _stripGate = t => t.replace(/^[א-ת]{1,2}\.\s*/, '').replace(/^(?:פרק [א-ת]{1,2}|הקדמה):\s*/, '');
+  // שם מאמר/שער בתוך מירכאות; גרשיים בתוך מילה ("בטנת"א") אינם סוגרים
+  const _QUOTED = /["״“]((?:[^"״”]|["״](?=[א-ת]))+)["״”](?![א-ת])/;
+  function unitByName(units, name) {
+    const n = _heNorm(name);
+    if (n.length < 3) return 0;
+    const norm = units.map(u => _heNorm(_stripGate(u)));
+    let i = norm.indexOf(n);
+    if (i < 0) i = norm.findIndex(u => u.length === n.length + 1 && u.startsWith(n));   // אות הערה בסוף הכותרת
+    if (i < 0 && n.length >= 8) {                                                       // רק תחילת כותרת ארוכה — ורק אם יחידה
+      const hits = norm.map((u, k) => u.startsWith(n) ? k : -1).filter(k => k >= 0);
+      if (hits.length === 1) i = hits[0];
+    }
+    return i < 0 ? 0 : i + 1;
+  }
+  // before/after = הטקסט שלפני ואחרי שם הספר, באותו מראה מקום (עד ';' או ספר אחר)
+  function libUnit(id, before, after) {
+    const book = GE_TOC && GE_TOC['ge-' + id];
+    if (!book || id === 'n4116') return 0;
+    if (after.includes('???')) return 0;
+    const u = book.units;
+    if (id === '2700951686') {                                          // שכינה ביניהם
+      if (/הקדמת\s*$/.test(before)) return 1;
+      const m = after.match(/^\s*פ["״]?([א-ט])(?![א-ת"״])/);
+      if (m) {
+        const k = u.findIndex(t => t.startsWith('פרק ' + m[1] + ':'));
+        return k < 0 ? 0 : k + 1;
+      }
+    }
+    if (id === '2014998464') {                                          // סוד הוי' ליראיו — שער
+      let m = after.match(/^\s*ש([א-ת]?)["״]([א-ת])(?![א-ת])/) || after.match(/^\s*שער\s+([א-ת]?)([א-ת])(?=[\s.,]|$)/);
+      if (m) {
+        const k = u.findIndex(t => t.startsWith(m[1] + m[2] + '. '));
+        return k < 0 ? 0 : k + 1;
+      }
+      const rest = after.replace(/^[\s,]*(?:שער|נספח)\s*/, '');
+      if (/^[\s,]*(?:שער|נספח)/.test(after)) {                         // שער "X" / נספח "X"
+        const q = rest.match(_QUOTED);
+        return q && rest.search(_QUOTED) === 0 ? unitByName(u, q[1]) : 0;
+      }
+      const head = _heNorm(after.split(/\s+פ["״]|\s+הערה|\s+אות|[.(]/)[0]);   // ", תפלה קודם הלמוד פ"ו"
+      const k = head.length >= 6 ? u.findIndex((t, j) => j < 5 && _heNorm(t) === head) : -1;
+      return k < 0 ? 0 : k + 1;
+    }
+    // אסופות מאמרים: מאמר "X" / ביאור למאמר "X" / תחלת המאמר "X"
+    // ("ביאורים למאמר "X"" → היחידה "X – ביאורים", כשיש כזו); גם שם במירכאות מיד אחרי הספר
+    const m = after.match(/^[\s,]*(?:ראה\s+)?(?:(ביאורים|באורים|ביאור|באור)\s+ל|תחלת\s+ה)?(?:מאמר)?\s*(?=["״“])/);
+    if (!m) return 0;
+    const q = after.slice(m[0].length).match(_QUOTED);
+    if (!q || after.slice(m[0].length).search(_QUOTED) !== 0) return 0;
+    if (m[1] && /ים$/.test(m[1])) {
+      const nb = _heNorm(q[1]);
+      const k = u.findIndex(t => { const n = _heNorm(t); return n === nb + 'ביאורים' || n === nb + 'באורים'; });
+      if (k >= 0) return k + 1;
+    }
+    return unitByName(u, q[1]);
+  }
+  // LIBREF-END
   const _escRe = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const LIB_RE = new RegExp(LIB_BOOKS.map(([t]) => _escRe(t)).sort((a, b) => b.length - a.length).join('|'), 'g');
   const LIB_ID = Object.fromEntries(LIB_BOOKS);
@@ -346,7 +416,15 @@
     const flush = () => {
       if (!buf) return;
       out += (depth > 0 && bold === 0)
-        ? buf.replace(LIB_RE, t => `<a class="lib-ref" href="${libBookUrl(LIB_ID[t])}">${t}</a>`)
+        ? buf.replace(LIB_RE, (t, off, all) => {
+            const id = LIB_ID[t];
+            const before = all.slice(0, off).split(';').pop();
+            let after = all.slice(off + t.length).split(';')[0];
+            LIB_RE.lastIndex = 0;
+            const next = after.search(LIB_RE);                 // ספר נוסף באותו מראה מקום
+            if (next >= 0) after = after.slice(0, next);
+            return `<a class="lib-ref" href="${libBookUrl(id, libUnit(id, before, after))}">${t}</a>`;
+          })
         : buf;
       buf = '';
     };
@@ -372,8 +450,11 @@
   let VALUES_LIST = null;
   let VALUES_KEYS = [];   // המספרים ברשימה, ממוינים — לדפדוף לפי מספרים
   function loadValuesList() {
+    // רשימת היחידות של ספרי הספרייה — לא חובה: בלעדיה הקישורים מובילים לספר עצמו
+    const toc = fetch('data/ge-toc.json').then(r => r.json()).then(t => { GE_TOC = t.books || null; }).catch(() => {});
     fetch('data/values_list.json')
       .then(r => r.json())
+      .then(d => toc.then(() => d))
       .then(d => {
         VALUES_LIST = d;
         VALUES_KEYS = Object.keys(d).map(Number).sort((a, b) => a - b);
