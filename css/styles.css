@@ -90,6 +90,11 @@ main{max-width:820px;margin:0 auto;padding:0 14px 60px}
 .install-banner[hidden]{display:none}   /* מכבד את תכונת hidden (אחרת display:flex גובר ומציג פס ריק) */
 .ib-text b{font-weight:800}
 .ib-ios{display:inline-block;transform:translateY(1px);font-weight:800}
+/* אנדרואיד: מתחת להזמנה לחנות — דרך עוקפת קטנה למי שאין לו גישה לחנות */
+.ib-alt{display:block;font-size:.74rem;opacity:.85;margin-top:1px}
+.ib-alt a{color:inherit;text-decoration:underline;font-weight:700}
+.ib-share{display:inline-block;vertical-align:-3px}
+.install-banner .nw{white-space:nowrap}   /* "ב-" לא נשאר יתום בסוף שורה */
 .ib-btn{
   flex:0 0 auto;border:none;border-radius:999px;padding:4px 14px;cursor:pointer;
   background:var(--card);color:var(--gold);font-family:inherit;font-weight:800;font-size:.82rem;
