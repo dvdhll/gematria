@@ -334,7 +334,7 @@
   // הקידומת #library). כשלשקוד יוסיף ניתוב לספר בודד — אותו קישור ייפתח ישר בספר,
   // בלי לשנות כאן דבר.
   const libBookUrl = (id, unit, head) => 'https://lishkod.app/#library/ge-' + id +
-    (unit ? '/' + unit + (head ? '/' + encodeURIComponent(head) : '') : '');
+    (unit ? '/' + (typeof unit === 'string' ? encodeURIComponent(unit) : unit) + (head ? '/' + encodeURIComponent(head) : '') : '');
 
   // LIBREF-START — כיוון הקישור ליחידה (מאמר / שער / פרק) בתוך הספר.
   // הפורמט של לשקוד (שיחת התיקונים, 19.12.2026): #library/<bookId>/<unit>, unit = המקום
@@ -342,7 +342,8 @@
   // הספר נפתח בתוכן העניינים, כך שקישור לספר בלבד תמיד בטוח.
   // הכלל: מכוונים ליחידה רק בהתאמה ודאית. כל ספק (כולל ??? בטקסט) → קישור לספר בלבד.
   // שבעים פני חן: היחידות = תוכן העניינים באתר גל עיני (דבר המערכת, פתח דבר, הקדמה, פן א–ע).
-  // עוד אין לו טקסט בלשקוד — עד אז הקישור נפתח ברמת הספר (סוכם עם שיחת התיקונים של לשקוד).
+  // הקישור לפי שם היחידה (#library/ge-n4116/פן לז), לא לפי מיקום: לשקוד ימספרו את היחידות לפי ה-API
+  // כשהטקסט יגיע, וימפו את ge-n4116 למזהה הסופי (שיחת התיקונים, 19.12.2026). הרשימה כאן רק לאימות.
   // מה שמתחת ליחידה (פרק בתוך מאמר, הערה) לא ניתן לכתובת — נשאר כטקסט ליד הקישור.
   let GE_TOC = null;
   const _GEM = {א:1,ב:2,ג:3,ד:4,ה:5,ו:6,ז:7,ח:8,ט:9,י:10,כ:20,ל:30,מ:40,נ:50,ס:60,ע:70};
@@ -369,11 +370,11 @@
     const book = GE_TOC && GE_TOC['ge-' + id];
     if (!book) return 0;
     const u = book.units;
-    if (id === 'n4116') {                                              // שבעים פני חן — פן X = יחידה 3 + ערך X
-      if (/הקדמ[הת]\s*ל?\s*$/.test(before)) return 3;
+    if (id === 'n4116') {                                              // שבעים פני חן — קישור לפי שם: 'פן X' / 'הקדמה'
+      if (/הקדמ[הת]\s*ל?\s*$/.test(before)) return 'הקדמה';
       const m = after.match(/^\s*(?:סוף\s+)?פן\s+([א-ע]{1,2})(?![א-ת"״])/);
       const v = m ? [...m[1]].reduce((s, c) => s + _GEM[c], 0) : 0;
-      return v >= 1 && v <= 70 && u[v + 2].startsWith('פן ' + m[1] + ' ') ? v + 3 : 0;
+      return v >= 1 && v <= 70 && u[v + 2].startsWith('פן ' + m[1] + ' ') ? 'פן ' + m[1] : 0;
     }
     if (after.includes('???')) return 0;                               // (בשבעים פני חן ה-??? הוא רק מספר ההערה)
     if (id === '2700951686') {                                          // שכינה ביניהם
@@ -459,7 +460,7 @@
             const next = after.search(LIB_RE);                 // ספר נוסף באותו מראה מקום
             if (next >= 0) after = after.slice(0, next);
             const unit = libUnit(id, before, after);
-            return `<a class="lib-ref" href="${libBookUrl(id, unit, unit ? libChapter(id, unit, after) : '')}">${t}</a>`;
+            return `<a class="lib-ref" href="${libBookUrl(id, unit, typeof unit === 'number' && unit ? libChapter(id, unit, after) : '')}">${t}</a>`;
           })
         : buf;
       buf = '';
