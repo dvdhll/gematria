@@ -676,28 +676,96 @@
   }
 
   // ---- הגדרות: ערכת צבעים + גודל טקסט ----
-  const THEMES = [
-    { id: 'light',        label: 'בהיר',        bg: '#f2e7cc', accent: '#9a7520' },
-    { id: 'dark',         label: 'כהה',         bg: '#0d0b07', accent: '#e3bd57' },
-    { id: 'neurim-light', label: 'צבעוני בהיר', bg: '#f5f2ff', accent: '#6d3bf5' },
-    { id: 'neurim-dark',  label: 'צבעוני כהה',  bg: '#15131f', accent: '#ece4ff' },
-    { id: 'contrast',     label: 'ניגודיות',    bg: '#000000', accent: '#ffff00' },
-  ];
+  // ═══ ערכות צבעים — השיטה של לשקוד: סגנון × בהירות, ו"אוטומטי" לפי השמש ═══
+  // הערך השמור ב-gemTheme הוא צירוף אחד: auto|dark|light, neurim-auto|neurim-dark|neurim-light, contrast.
+  // לניגודיות אין בהירות — שורת הבהירות מאפורת כשהיא נבחרת, והבהירות הקודמת נשמרת ב-gemThemeB
+  // כדי לחזור אליה ביציאה. פונקציות השמש יושבות בסקריפט שב-<head> (window.__gemSun), כדי שהערכה
+  // תוחל לפני הצביעה הראשונה ובלי הבהוב, ובלי לשכפל את אותו חישוב בשני מקומות.
+  const SUN = window.__gemSun || {};
+  const STYLES  = [{ id: 'plain', label: 'רגיל' }, { id: 'neurim', label: '🌈 צבעוני' }, { id: 'contrast', label: '⬛ ניגודיות' }];
+  const BRIGHTS = [{ id: 'auto', label: '🌗 אוטומטי' }, { id: 'dark', label: '🌙 כהה' }, { id: 'light', label: '☀️ בהיר' }];
+  const STORED_IDS = SUN.STORED || ['auto', 'dark', 'light', 'neurim-auto', 'neurim-dark', 'neurim-light', 'contrast'];
+  const THEME_BG = SUN.BG || {};
   const SIZES = [{ v: 0.85, label: 'קטן' }, { v: 1, label: 'רגיל' }, { v: 1.18, label: 'גדול' }, { v: 1.4, label: 'ענק' }];
-  const THEME_IDS = THEMES.map(t => t.id);
 
-  function currentTheme() { const t = localStorage.getItem('gemTheme'); return THEME_IDS.includes(t) ? t : 'dark'; }
+  // ההעדפה השמורה. התקנה חדשה (אין מפתח כלל) מקבלת "אוטומטי"; מי שכבר בחר נשאר איתו.
+  function currentTheme() {
+    const t = localStorage.getItem('gemTheme');
+    return STORED_IDS.includes(t) ? t : (t ? 'dark' : 'auto');
+  }
+  // הערכה שמוצגת בפועל (אוטומטי → בהיר/כהה לפי השמש)
+  function shownTheme() {
+    const t = currentTheme();
+    if (t !== 'auto' && t !== 'neurim-auto') return t;
+    const day = SUN.isDay ? SUN.isDay() : true;
+    return (t === 'neurim-auto' ? 'neurim-' : '') + (day ? 'light' : 'dark');
+  }
+  function themeIsAuto() { return /^(neurim-)?auto$/.test(currentTheme()); }
+  function themeParts(t) {
+    t = t || 'dark';
+    if (t === 'contrast') return { st: 'contrast', b: null };
+    const m = /^neurim-(.+)$/.exec(t);
+    return m ? { st: 'neurim', b: m[1] } : { st: 'plain', b: t };
+  }
+  function themeOf(st, b) { return st === 'contrast' ? 'contrast' : (st === 'neurim' ? 'neurim-' : '') + (b || 'auto'); }
+
   function currentScale() { const s = parseFloat(localStorage.getItem('gemScale')); return (s >= 0.7 && s <= 1.6) ? s : 1; }
 
-  function setTheme(id) {
-    document.documentElement.classList.remove('light', 'contrast', 'neurim-light', 'neurim-dark');
-    if (id !== 'dark') document.documentElement.classList.add(id);
-    localStorage.setItem('gemTheme', id);
-    const th = THEMES.find(t => t.id === id);
-    const mc = document.querySelector('meta[name=theme-color]'); if (mc && th) mc.content = th.bg;
-    document.querySelectorAll('#themeGrid .theme-opt').forEach(b => b.classList.toggle('active', b.dataset.id === id));
-    // צביעת ציורי הצורות מחדש (משתמשים ב-currentColor דרך CSS var — יתעדכן אוטומטית)
+  // מחיל את הערכה המוצגת על <html>. מסירה רק את מחלקות הערכה — median ו-embedded
+  // חייבות לשרוד, אחרת באנר הדירוג וההתאמות של האפליקציה נופלים בשקט.
+  let _thShown = null;
+  function applyTheme() {
+    const shown = shownTheme();
+    _thShown = shown;
+    const h = document.documentElement;
+    h.classList.remove('light', 'contrast', 'neurim-light', 'neurim-dark');
+    if (shown !== 'dark') h.classList.add(shown);
+    const mc = document.querySelector('meta[name=theme-color]');
+    if (mc && THEME_BG[shown]) mc.content = THEME_BG[shown];
+    themeUiSync();
+    themeAutoArm();
   }
+  function setTheme(t) {
+    const b = themeParts(t).b; if (b) localStorage.setItem('gemThemeB', b);
+    localStorage.setItem('gemTheme', t);
+    applyTheme();
+  }
+  function setThemeStyle(st) {
+    const p = themeParts(currentTheme());
+    // יציאה מניגודיות: חוזרים לבהירות שנבחרה לפניה, ואם אין — לאוטומטי
+    setTheme(themeOf(st, p.b || localStorage.getItem('gemThemeB') || 'auto'));
+  }
+  function setThemeBright(b) {
+    const p = themeParts(currentTheme());
+    if (p.st === 'contrast') return;      // לניגודיות אין בהירות
+    setTheme(themeOf(p.st, b));
+  }
+  function themeUiSync() {
+    const p = themeParts(currentTheme());
+    document.querySelectorAll('#themeStyleRow .mode-btn').forEach(b => b.classList.toggle('active', b.dataset.id === p.st));
+    document.querySelectorAll('#themeBrightRow .mode-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.id === p.b);
+      b.disabled = p.st === 'contrast';
+    });
+  }
+  // מחליף בזריחה ובשקיעה בלי רענון: טיימר עד הקרוב מביניהם, ובדיקה נוספת בכל חזרה
+  // לאפליקציה (טיימר נרדם יחד עם הטלפון).
+  let _thTimer = null;
+  function themeAutoArm() {
+    clearTimeout(_thTimer); _thTimer = null;
+    if (!themeIsAuto() || !SUN.sunToday) return;
+    const s = SUN.sunToday(), n = Date.now() / 1000;
+    let next = n < s.rise ? s.rise : n < s.set ? s.set : null;
+    if (next == null) { const m = new Date(); next = new Date(m.getFullYear(), m.getMonth(), m.getDate() + 1).getTime() / 1000 + 5; }
+    _thTimer = setTimeout(themeAutoTick, Math.min(Math.max(1000, (next - n) * 1000 + 1000), 6 * 3600000));
+  }
+  function themeAutoTick() {
+    if (themeIsAuto() && shownTheme() !== _thShown) applyTheme();
+    else themeAutoArm();
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) themeAutoTick(); });
+  addEventListener('pageshow', themeAutoTick);
+  addEventListener('focus', themeAutoTick);
   function setScale(v) {
     document.documentElement.style.fontSize = (16 * v) + 'px';
     localStorage.setItem('gemScale', String(v));
@@ -705,14 +773,22 @@
   }
 
   function buildSettings() {
-    const grid = $('themeGrid');
-    if (grid && !grid.children.length) {
-      THEMES.forEach(t => {
-        const b = el('button', 'theme-opt');
-        b.type = 'button'; b.dataset.id = t.id;
-        b.innerHTML = `<span class="sw" style="background:${t.bg};border-color:${t.accent}"></span>${t.label}`;
-        b.onclick = () => setTheme(t.id);
-        grid.appendChild(b);
+    const stRow = $('themeStyleRow');
+    if (stRow && !stRow.children.length) {
+      STYLES.forEach(t => {
+        const b = el('button', 'mode-btn');
+        b.type = 'button'; b.dataset.id = t.id; b.textContent = t.label;
+        b.onclick = () => setThemeStyle(t.id);
+        stRow.appendChild(b);
+      });
+    }
+    const brRow = $('themeBrightRow');
+    if (brRow && !brRow.children.length) {
+      BRIGHTS.forEach(t => {
+        const b = el('button', 'mode-btn');
+        b.type = 'button'; b.dataset.id = t.id; b.textContent = t.label;
+        b.onclick = () => setThemeBright(t.id);
+        brRow.appendChild(b);
       });
     }
     const row = $('sizeRow');
@@ -726,7 +802,7 @@
       });
     }
     // סימון הבחירה הנוכחית
-    document.querySelectorAll('#themeGrid .theme-opt').forEach(b => b.classList.toggle('active', b.dataset.id === currentTheme()));
+    themeUiSync();
     document.querySelectorAll('#sizeRow .size-opt').forEach(b => b.classList.toggle('active', parseFloat(b.dataset.v) === currentScale()));
   }
 

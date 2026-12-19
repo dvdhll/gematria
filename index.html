@@ -18,14 +18,62 @@
     if(q.get('embed')==='1')document.documentElement.classList.add('embedded');
     // אפליקציה עטופה (Median/GoNative) — מסתירים לוגו לשקוד ובאנר התקנה (כבר "מותקן")
     if(/median|gonative/i.test(navigator.userAgent))document.documentElement.classList.add('median');
-    var V=['light','contrast','neurim-light','neurim-dark','dark'];
+    /* ───────── ערכות צבעים — השיטה של לשקוד ─────────
+       הערך השמור הוא סגנון+בהירות במחרוזת אחת: auto|dark|light, neurim-auto|neurim-dark|neurim-light,
+       contrast. "אוטומטי" הוא לפי השמש במקום שבו המשתמש נמצא — בהיר מהזריחה עד השקיעה — ולא לפי
+       מצב הכהה של הטלפון. זו החלטה מפורשת של לשקוד: "מי שבוחר אוטומטי רוצה לדרוס את מצב הטלפון".
+       אין רשת ואין בחירת יישוב בגימטריא, ולכן אזור הזמן של המכשיר הוא שקובע את הקואורדינטות. */
+    var STORED=['auto','dark','light','neurim-auto','neurim-dark','neurim-light','contrast'];
+    var RESOLVED=['light','contrast','neurim-light','neurim-dark','dark'];
+    /* אזור זמן → קו רוחב/אורך. ישראל וכל זמן שאינו בטבלה נופלים חזרה בהמשך. */
+    var TZLL={
+      'America/New_York':[40.71,-74.01],'America/Los_Angeles':[34.05,-118.24],'America/Chicago':[41.88,-87.63],
+      'America/Toronto':[43.65,-79.38],'America/Montreal':[45.50,-73.57],'America/Mexico_City':[19.43,-99.13],
+      'America/Sao_Paulo':[-23.55,-46.63],'America/Argentina/Buenos_Aires':[-34.60,-58.38],'America/Buenos_Aires':[-34.60,-58.38],
+      'Europe/London':[51.51,-0.13],'Europe/Paris':[48.86,2.35],'Europe/Brussels':[51.22,4.40],'Europe/Amsterdam':[52.37,4.90],
+      'Europe/Berlin':[52.52,13.40],'Europe/Zurich':[47.38,8.54],'Europe/Vienna':[48.21,16.37],'Europe/Rome':[41.90,12.50],
+      'Europe/Moscow':[55.76,37.62],'Europe/Kiev':[50.45,30.52],'Europe/Kyiv':[50.45,30.52],
+      'Africa/Johannesburg':[-26.20,28.05],'Australia/Melbourne':[-37.81,144.96],'Australia/Sydney':[-33.87,151.21],
+      'Australia/Perth':[-31.95,115.86]
+    };
+    function tzName(){try{return Intl.DateTimeFormat().resolvedOptions().timeZone||'';}catch(_){return '';}}
+    /* זריחה ושקיעה של היום, בשניות epoch. בלי רשת — חישוב אסטרונומי פשוט (±דקות ספורות,
+       די והותר כדי להחליט בהיר/כהה). ללא אזור זמן מוכר: 6:00–18:00 לפי שעון המכשיר. */
+    function sunToday(){
+      var d=new Date(), tz=tzName(), la=31.77, lo=35.23;   /* ברירת מחדל ירושלים */
+      if(tz!=='Asia/Jerusalem'&&tz!=='Asia/Tel_Aviv'){
+        var pt=TZLL[tz];
+        if(!pt){var m=new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime()/1000;return {rise:m+6*3600,set:m+18*3600};}
+        la=pt[0];lo=pt[1];
+      }
+      var r=Math.PI/180,
+          day=Math.floor((new Date(d.getFullYear(),d.getMonth(),d.getDate())-new Date(d.getFullYear(),0,0))/86400000),
+          decl=Math.asin(Math.sin(23.45*r)*Math.sin((day-81)*2*Math.PI/365)),
+          cosHA=(Math.sin(-0.833*r)-Math.sin(la*r)*Math.sin(decl))/(Math.cos(la*r)*Math.cos(decl));
+      if(!(cosHA>-1&&cosHA<1)){var mm=new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime()/1000;return {rise:mm+6*3600,set:mm+18*3600};}
+      var HA=Math.acos(cosHA)/r/15, noonUtc=12-lo/15, utc0=Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/1000;
+      return {rise:utc0+(noonUtc-HA)*3600,set:utc0+(noonUtc+HA)*3600};
+    }
+    function isDay(){var s=sunToday(),n=Date.now()/1000;return n>=s.rise&&n<s.set;}
+    /* הערך השמור → הערכה שמוצגת בפועל */
+    function resolve(t){
+      if(t!=='auto'&&t!=='neurim-auto')return t;
+      return (t==='neurim-auto'?'neurim-':'')+(isDay()?'light':'dark');
+    }
     var p=q.get('theme');
-    if(V.indexOf(p)>=0)localStorage.setItem('gemTheme',p);
-    var t=(V.indexOf(p)>=0)?p:localStorage.getItem('gemTheme');
-    if(V.indexOf(t)<0)t='dark';                 /* ברירת מחדל כמו לשקוד */
-    if(t!=='dark')document.documentElement.classList.add(t);
+    var fromLishkod=RESOLVED.indexOf(p)>=0||STORED.indexOf(p)>=0;
+    /* במצב מוטמע לא דורסים את ההעדפה השמורה — ה-iframe חולק localStorage עם ה-PWA */
+    if(fromLishkod&&q.get('embed')!=='1')localStorage.setItem('gemTheme',p);
+    var stored=localStorage.getItem('gemTheme');
+    var t=fromLishkod?p:stored;
+    /* התקנה חדשה מקבלת "אוטומטי"; מי שכבר בחר ערכה נשאר איתה (אותו כלל כמו בלשקוד) */
+    if(STORED.indexOf(t)<0)t=stored?'dark':'auto';
+    var shown=resolve(t);
+    if(shown!=='dark')document.documentElement.classList.add(shown);
     var BG={dark:'#0d0b07',light:'#f2e7cc',contrast:'#000000','neurim-light':'#f5f2ff','neurim-dark':'#15131f'};
-    var mc=document.querySelector('meta[name=theme-color]'); if(mc)mc.content=BG[t]||BG.dark;
+    var mc=document.querySelector('meta[name=theme-color]'); if(mc)mc.content=BG[shown]||BG.dark;
+    /* ui.js משתמש באותן פונקציות — בלי כפילות חישוב */
+    window.__gemSun={sunToday:sunToday,isDay:isDay,resolve:resolve,STORED:STORED,BG:BG};
     // גודל טקסט — מכוונן את גודל השורש (כל הגדלים ב-rem מתכווננים יחד)
     var sc=parseFloat(localStorage.getItem('gemScale'));
     if(sc>=0.7&&sc<=1.6)document.documentElement.style.fontSize=(16*sc)+'px';
@@ -220,8 +268,11 @@
         <button id="settingsClose" class="settings-close" type="button" aria-label="סגירה">✕</button>
       </div>
       <div class="settings-section">
-        <h3>ערכת צבעים</h3>
-        <div class="theme-grid" id="themeGrid"></div>
+        <h3>מצב תצוגה</h3>
+        <div class="theme-lbl">סגנון</div>
+        <div class="mode-row" id="themeStyleRow"></div>
+        <div class="theme-lbl">בהירות</div>
+        <div class="mode-row" id="themeBrightRow"></div>
       </div>
       <div class="settings-section">
         <h3>גודל טקסט</h3>
