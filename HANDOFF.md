@@ -1,5 +1,32 @@
 # HANDOFF — מחשבון גימטריא (gematria)
 
+## ⛔ גוגל דחתה את גרסה 22 — הסיבה והתיקון (19.12.2026)
+
+**הדחייה:** "Violation of Device and Network Abuse policy — Apps that cause users to download or
+install applications from unknown sources outside of Google Play are prohibited."
+פירוט: `Version code 22: Call Chain: "Auto enforced due to DDL scorer: net/http/response/apk"`.
+מייל מ-no-reply-googleplay-developer@google.com, 18.12.2026 14:05 UTC.
+
+**הסיבה, מאומתת:** שורת ההגדרות "להורדת קובץ התקנה במכשירים ללא דפדפן" הפנתה ל-
+`gematria.lishkod.app/apk`, שמחזיר `Content-Type: application/vnd.android.package-archive`.
+סורק ה-DDL (Direct Download Link) של גוגל עוקב אחרי קישורים שבתוך האפליקציה ומצא הורדת APK
+מחוץ לחנות. **הדחייה מוצדקת — אין טעם לערער.**
+נשללה אפשרות שהסיבה היא ה-allowNavigation ללשקוד: ל-`lishkod.app/apk` אין קיום (404).
+אותו קישור היה גם בגרסה 21 שאושרה — האכיפה אוטומטית ומדגמית, ואין לי הסבר למה דווקא עכשיו.
+
+**התיקון:** שתי התאמות חדשות ב-`sync-www.js`, שחלות **על בניית האפליקציה בלבד**:
+1. הסרת בלוק `.settings-dl` (הקישור ל-APK).
+2. הסרת כלל ה-APK מ-`sw.js` — קוד מת באפליקציה; כמעט בוודאות לא מה שנתפס, אבל הוסר כדי
+   שהמילה לא תופיע בחבילה כלל.
+**באתר שניהם נשארים** — המדיניות חלה רק על מה שמופץ ב-Play, ובעלי טלפונים ללא דפדפן
+ממשיכים לקבל את הקישור מהאתר ומוואטסאפ.
+
+**⚠️ כלל להמשך:** שום קישור להורדת קובץ התקנה לא נכנס לבניית האפליקציה — גם לא דרך הפניה,
+קישור מקוצר או אתר חיצוני. גוגל עוקבת אחרי שרשרת ההפניות ("Call Chain"), ולכן עקיפה כזו
+נתפסת באותו אופן.
+
+**מצב:** גרסה 21 נשארת חיה. גרסה 22 נדחתה. נבנתה 23 (נקייה מהקישור) ואז 24 (גם בלי כלל ה-sw).
+
 ## 🚀 נפרס הכול (18.12.2026)
 
 **האתר — חי ומאומת.** `gematria.lishkod.app`: sw v49, שורת הוואטסאפ בפוטר ובהגדרות, `openLishkod`
