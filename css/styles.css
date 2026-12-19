@@ -361,6 +361,13 @@ html.embedded .settings-theme{display:none}
 .rav-entry:first-of-type{border-top:none}
 .rav-entry b{color:var(--accent);font-weight:800}
 .rav-src{margin-top:8px;font-size:.72rem;color:var(--muted);text-align:left}
+/* ייחוס לרב — שורה משלו, כדי שלא יישבר באמצע ולא ישאיר את השנה יתומה */
+.rav-src .rav-attr{display:block;color:var(--ink);font-weight:600}
+.rav-src .rav-ed{display:block;white-space:nowrap}
+/* מראה מקום שמקשר לספרייה בלשקוד — בצבע הטקסט עם קו זהב, לא כחול של דפדפן */
+.rav-entry a.lib-ref{color:inherit;text-decoration:underline dotted var(--gold);
+  text-decoration-thickness:1.5px;text-underline-offset:3px;cursor:pointer}
+.rav-entry a.lib-ref:hover,.rav-entry a.lib-ref:focus-visible{color:var(--gold);text-decoration-style:solid}
 .rav-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
 .rav-nav-label{font-size:.72rem;color:var(--muted)}
 .rav-go{border:1px solid var(--line);background:var(--well);color:var(--navy);font-family:inherit;font-weight:700;font-size:.9rem;padding:5px 14px;border-radius:999px;cursor:pointer;direction:ltr}

@@ -72,12 +72,15 @@
        השינוי הזה לרוב אין לו gemTheme כלל (הוא נכתב רק בבחירה מפורשת), ולכן היעדר
        המפתח אינו מעיד על התקנה חדשה — בודקים את אותם סימנים שבהם באנר "מה חדש"
        מבחין בין ותיק לחדש, וכותבים לו פעם אחת 'dark' כדי שלא ישתנה לו שום דבר. */
+    /* חשוב: המסקנה "ותיק/חדש" מחושבת כאן, לפני הכתיבה, ונמסרת ל-ui.js. בלי זה
+       הכתיבה עצמה של gemTheme הייתה הופכת כל משתמש חדש ל"ותיק" בעיני באנר
+       "מה חדש" (gemTheme הוא אחד הסימנים שלו), והוא היה מקבל באנר בביקור הראשון. */
+    var veteran=false;
+    try{
+      veteran=['gemTheme','gemScale','gemFont','gemInstallDismissed'].some(function(k){return localStorage.getItem(k)!==null;})
+        ||!!(navigator.serviceWorker&&navigator.serviceWorker.controller);
+    }catch(_){}
     if(STORED.indexOf(stored)<0){
-      var veteran=false;
-      try{
-        veteran=['gemTheme','gemScale','gemFont','gemInstallDismissed'].some(function(k){return localStorage.getItem(k)!==null;})
-          ||!!(navigator.serviceWorker&&navigator.serviceWorker.controller);
-      }catch(_){}
       stored=veteran?'dark':'auto';
       try{localStorage.setItem('gemTheme',stored);}catch(_){}
     }
@@ -87,7 +90,7 @@
     var BG={dark:'#0d0b07',light:'#f2e7cc',contrast:'#000000','neurim-light':'#f5f2ff','neurim-dark':'#15131f'};
     var mc=document.querySelector('meta[name=theme-color]'); if(mc)mc.content=BG[shown]||BG.dark;
     /* ui.js משתמש באותן פונקציות — בלי כפילות חישוב */
-    window.__gemSun={sunToday:sunToday,isDay:isDay,resolve:resolve,STORED:STORED,BG:BG,override:override,shown:shown};
+    window.__gemSun={sunToday:sunToday,isDay:isDay,resolve:resolve,STORED:STORED,BG:BG,override:override,shown:shown,veteran:veteran};
     // גודל טקסט — מכוונן את גודל השורש (כל הגדלים ב-rem מתכווננים יחד)
     var sc=parseFloat(localStorage.getItem('gemScale'));
     if(sc>=0.7&&sc<=1.6)document.documentElement.style.fontSize=(16*sc)+'px';
@@ -298,8 +301,16 @@
       <details class="changelog">
         <!-- הערה: "גרסה N.N.N" כאן היא הגרסה שהמשתמש רואה, והיא שמפעילה את באנר "מה חדש" —
              לכן מעדכנים אותה רק כשיש פיצ'ר/תוכן חדש. בפריסת תיקונים מעלים רק את CACHE ב-sw.js. -->
-        <summary>היסטוריית גרסאות <span class="cl-latest">· גרסה 1.0.37 · עודכן י"ד בחשוון תשפ"ז</span><span id="clBuild" class="cl-build"></span></summary>
+        <summary>היסטוריית גרסאות <span class="cl-latest">· גרסה 1.0.38 · עודכן י' בטבת תשפ"ז</span><span id="clBuild" class="cl-build"></span></summary>
         <div class="cl-body">
+          <div class="cl-ver">
+            <p class="cl-date">י' בטבת תשפ"ז</p>
+            <ul class="cl-list">
+              <li>ערכות צבעים חדשות, כולל מצב אוטומטי: בהיר ביום וכהה בלילה</li>
+              <li>המחשבון זמין עכשיו להתקנה מגוגל פליי</li>
+              <li>מפתח הערכים: מראי מקום מספרי הרב יצחק גינזבורג מובילים עכשיו לספרייה של לשקוד</li>
+            </ul>
+          </div>
           <div class="cl-ver">
             <p class="cl-date">י"ד בחשוון תשפ"ז</p>
             <ul class="cl-list">

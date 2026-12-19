@@ -314,6 +314,60 @@
       <div style="margin-top:8px">סכום = <b class="r-big">${res.total}</b></div>`;
   }
 
+  // ═══ מראי מקום → ספריית לשקוד ═══
+  // ספרי הרב שבארכיון הפתוח של מכון גל עיני, שממנו לשקוד קורא את ספריו. המזהה הוא
+  // bookLinkId מ-galeinai.org.il/api/v1/books-tree.json — אותו מזהה שלשקוד משתמש בו
+  // (ספר 'ge-<id>' בספרייה). רק כותרות שאומתו אחת-אחת מול העץ (19.12.2026), ורק ספרים
+  // בכרך אחד: ספר רב-כרכי (יין משמח, מלכות ישראל, מעין גנים) מחייב לפענח את הכרך מתוך
+  // מראה המקום, ובינתיים נשאר טקסט רגיל.
+  const LIB_BOOKS = [
+    ['שבעים פני חן', 'n4116'],
+    ["סוד הוי' ליראיו", '2014998464'],
+    ["סוד ה' ליראיו", '2014998464'],     // כך הוא מקוצר ברשימה
+    ['שערי אהבה ורצון', '1580223597'],
+    ['שכינה ביניהם', '2700951686'],
+    ['אשא עיני', '3054709022'],
+    ['תשובת השנה', '646460661'],
+    ['לב לדעת', '2267554633'],
+  ];
+  // #library/ge-<id>: היום לשקוד פותח בזה את דף הבית של הספרייה (הוא מזהה רק את
+  // הקידומת #library). כשלשקוד יוסיף ניתוב לספר בודד — אותו קישור ייפתח ישר בספר,
+  // בלי לשנות כאן דבר.
+  const libBookUrl = id => 'https://lishkod.app/#library/ge-' + id;
+  const _escRe = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const LIB_RE = new RegExp(LIB_BOOKS.map(([t]) => _escRe(t)).sort((a, b) => b.length - a.length).join('|'), 'g');
+  const LIB_ID = Object.fromEntries(LIB_BOOKS);
+
+  // מקשר כותרת רק כשהיא בתוך סוגריים — שם יושבים מראי המקום. מחוץ לסוגריים אותן
+  // מילים הן לפעמים חלק מהגימטריא עצמה ("<b>בשר</b> עולה <b>שכינה ביניהם</b>"), ושם
+  // קישור היה שגוי. גם בתוך סוגריים לא נוגעים בטקסט מודגש — מודגש הוא ביטוי מחושב.
+  function linkLibRefs(html) {
+    let out = '', depth = 0, bold = 0, buf = '';
+    const flush = () => {
+      if (!buf) return;
+      out += (depth > 0 && bold === 0)
+        ? buf.replace(LIB_RE, t => `<a class="lib-ref" href="${libBookUrl(LIB_ID[t])}">${t}</a>`)
+        : buf;
+      buf = '';
+    };
+    for (let i = 0; i < html.length; i++) {
+      const ch = html[i];
+      if (ch === '<') {                       // תג HTML — מעתיקים כמו שהוא, ועוקבים אחרי <b>
+        flush();
+        const j = html.indexOf('>', i);
+        const tag = j < 0 ? html.slice(i) : html.slice(i, j + 1);
+        if (/^<b[\s>]/i.test(tag)) bold++;
+        else if (/^<\/b>/i.test(tag)) bold = Math.max(0, bold - 1);
+        out += tag; i = j < 0 ? html.length : j; continue;
+      }
+      if (ch === '(') { flush(); depth++; out += ch; continue; }
+      if (ch === ')') { flush(); depth = Math.max(0, depth - 1); out += ch; continue; }
+      buf += ch;
+    }
+    flush();
+    return out;
+  }
+
   // רשימת הערכים של הרב ("ערכים ומראי מקומות") — נטענת פעם אחת
   let VALUES_LIST = null;
   let VALUES_KEYS = [];   // המספרים ברשימה, ממוינים — לדפדוף לפי מספרים
@@ -350,11 +404,17 @@
     box.hidden = false;
     box.innerHTML = `<h4>ערכים · <span class="hl">${n}</span></h4>` +
       (entries.length
-        ? entries.map(e => `<div class="rav-entry">${e}</div>`).join('')
+        ? entries.map(e => `<div class="rav-entry">${linkLibRefs(e)}</div>`).join('')
         : `<div class="rav-entry sub" style="color:var(--muted)">אין ערכים למספר ${n} ברשימה.</div>`) +
       nav +
-      `<div class="rav-src">מתוך רשימת הערכים (אלול תשפ"ו)</div>`;
+      `<div class="rav-src"><span class="rav-attr">את הערכים האלה לימד הרב יצחק גינזבורג</span>` +
+      `<span class="rav-ed">מתוך רשימת הערכים (אלול תשפ"ו)</span></div>`;
     box.querySelectorAll('.rav-go').forEach(b => b.onclick = () => gotoNum(parseInt(b.dataset.go, 10)));
+    // הקישורים נבנים בכל רינדור, אחרי ש-initLishkodLinks כבר רץ — לכן ההאזנה כאן,
+    // אחרת באפליקציה הם היו מנווטים בתוך ה-WebView גם כשלשקוד מותקנת.
+    box.querySelectorAll('a.lib-ref').forEach(a => a.addEventListener('click', ev => {
+      ev.preventDefault(); openLishkod(a.href);
+    }));
   }
 
   // פס תכונות המספר במסך הראשי (מתחת לרשת הערכים)
@@ -1080,6 +1140,9 @@
   // בביקור חוזר (בביקור ראשון ה-SW עוד מתקין בזמן ש-initWhatsNew רץ).
   const WN_LEGACY_KEYS = ['gemTheme', 'gemScale', 'gemFont', 'gemInstallDismissed'];
   function _wnReturningUser() {
+    // הסקריפט שב-head כותב gemTheme בטעינה הראשונה (זריעת ברירת המחדל של הערכה),
+    // ולכן אסור לגזור מכאן מחדש — הוא מוסר את המסקנה שחישב לפני אותה כתיבה.
+    if (typeof SUN.veteran === 'boolean') return SUN.veteran;
     try {
       if (WN_LEGACY_KEYS.some(k => localStorage.getItem(k) !== null)) return true;
       if (navigator.serviceWorker && navigator.serviceWorker.controller) return true;
