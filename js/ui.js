@@ -729,9 +729,11 @@
     const nums = $('diffInput').value.split(/[,\s]+/).map(Number).filter(x => !isNaN(x));
     if (nums.length < 2) { $('diffResult').innerHTML = '<span class="sub">הזן לפחות שני מספרים.</span>'; return; }
     const tri = G.differenceTriangle(nums);
-    const rows = tri.map(r => `<div class="r math">${r.join('  ')}</div>`).join('');
+    // פירמידה הפוכה: תאים ברוחב אחיד, כל שורה ממורכזת → כל הפרש יושב בין שני המספרים שמעליו
+    const w = Math.max(...tri.flat().map(x => String(x).length)) + 2;
+    const rows = tri.map(r => `<div class="r">${r.map(x => `<span>${x}</span>`).join('')}</div>`).join('');
     const base = tri[tri.length - 1];
-    $('diffResult').innerHTML = `<div class="dots">${rows}</div>
+    $('diffResult').innerHTML = `<div class="dots diff-tri" dir="ltr" style="--cw:${w}ch"><div class="tri-in">${rows}</div></div>
       <div class="eq-note">בסיס הסדרה: <b class="hl math">${base.join(', ')}</b></div>`;
   }
 

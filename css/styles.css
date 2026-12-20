@@ -426,6 +426,9 @@ select option{background:var(--card);color:var(--ink)}
 select option:checked{background:var(--gold-soft)}
 .dots{margin-top:12px;font-family:monospace;line-height:1.15;color:var(--navy);font-size:14px;overflow-x:auto}
 .dots .r{white-space:pre}
+.diff-tri .tri-in{width:max-content;margin:0 auto}
+.diff-tri .r{display:flex;justify-content:center;white-space:normal}
+.diff-tri .r span{width:var(--cw);text-align:center;font-variant-numeric:tabular-nums}
 .series-list{font-family:monospace;color:var(--navy);margin-top:6px;word-spacing:.3em;direction:ltr;text-align:right}
 .series-list b{color:var(--accent)}
 
