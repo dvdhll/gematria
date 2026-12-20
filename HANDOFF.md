@@ -1,5 +1,17 @@
 # HANDOFF — מחשבון גימטריא (gematria)
-
+
+## 🔄 עדכון האפליקציה מהאתר (live update) — נבנה ונבדק 20.12.2026, **לא נפרס, לא נדחף**
+בקשת דוד: "שכל פריסה גם תעדכן את האפליקציה… אבל תמשיך לעבוד כרגיל אם אין לה אינטרנט". אושר לבנות.
+- **מנגנון:** @capgo/capacitor-updater 8.54.7 (קו lts-v8 = Capacitor 8), מצב ידני, בלי שרתי Capgo: statsUrl ריק (נבדק בקוד: אין שליחה), updateUrl/channelUrl מצביעים לאתר שלנו ולא נקראים.
+  ui.js → appUpdaterReady() בסוף init: notifyAppReady, ואחרי 4 שנ׳ בודק https://gematria.lishkod.app/app-update/latest.json; בנייה חדשה (מספר ה-CACHE ב-sw.js) → download + next() → מוחל ביציאה לרקע/בפתיחה הבאה.
+  רשת ביטחון: בלי notifyAppReady תוך 10 שנ׳ → חזרה לחבילה הקודמת. הרכיב **מוחק** חבילה שנכשלה, לכן הבנייה שנוסתה נשמרת ב-localStorage gemUpdTried ולא מורדת שוב.
+- **מדיניות Play:** מותר — "This restriction does not apply to code that runs in a virtual machine or an interpreter … (such as JavaScript in a webview)" (answer/9888379, נקרא 20.12.2026). החבילה = www אחרי ההתאמות (בלי /apk) — sync-www --bundle נכשל אם יש קישור APK.
+- **נבדק באמולטור (API 34, בנייה מקומית בארגז חול, שרת בדיקה מקומי):** ✅ עדכון בפתיחה השנייה · ✅ חבילה שבורה חוזרת לבד ל-55 ולא מורדת שוב (3 פתיחות) · ✅ מצב טיסה עובד · ✅ גרסת חנות חדשה מעל חבילה שהורדה → חוזרת לתוכן המובנה ולא מורידה ישנה.
+- **הרשאות חדשות** (מ-WorkManager של הרכיב): ACCESS_NETWORK_STATE, FOREGROUND_SERVICE, RECEIVE_BOOT_COMPLETED, WAKE_LOCK. בלי foregroundServiceType. ייתכן שגוגל תבקש הצהרה. בטיחות נתונים: לא משתנה (אין איסוף).
+- **פריסה מעכשיו (אחרי שגרסה 26 בחוץ):** cd gematria-apk && node sync-www.js --bundle → נוצר gematria/app-update/gematria-<build>.zip + latest.json (gitignored) → wrangler מ-gematria כרגיל.
+- **נשאר (כל צעד באישור דוד):** 1) push ל-gematria-apk = בנייה 26 **וגם** APK ציבורי ב-/apk. 2) העלאה לפליי (הצעה: בדיקה פנימית קודם). 3) בדיקה בטלפון אמיתי. 4) פריסת אתר עם --bundle.
+- קומיטים: gematria c23c275, gematria-apk 0b34942 (מקומיים). כלי הבדיקה: scratchpad/apkbuild, mkbundles.js, updserver.js.
+
 ## 🐛 מקף עליון (20.12.2026, הערת משתמש: "סופר מקף מחבר בפסוק כמו אות") — **אתר: נפרס 20.12.2026 (sw v54, אומת חי). אנדרואיד: ייכנס לגרסה 26**
 - בפועל המקף (U+05BE) **לא** נספר כאות, אבל נמחק יחד עם הניקוד (הטווח 0591–05C7 כולל אותו) ולכן **חיבר מילים**: כל־הארץ = מילה אחת. שגוי: מספר המילים ושיטות לפי מילה (קטן מספרי). תוקן ב-words(), 3 בדיקות, sw v54 (901347c).
 - **הוחלט (דוד, 20.12.2026): "מינוס הוא תמיד מינוס"** — מקף רגיל "-" נשאר חיסור גם בלי רווחים (כל-הארץ = כל פחות הארץ). לא לשנות.
