@@ -6,6 +6,10 @@
   ui.js → appUpdaterReady() בסוף init: notifyAppReady, ואחרי 4 שנ׳ בודק https://gematria.lishkod.app/app-update/latest.json; בנייה חדשה (מספר ה-CACHE ב-sw.js) → download + next() → מוחל ביציאה לרקע/בפתיחה הבאה.
   רשת ביטחון: בלי notifyAppReady תוך 10 שנ׳ → חזרה לחבילה הקודמת. הרכיב **מוחק** חבילה שנכשלה, לכן הבנייה שנוסתה נשמרת ב-localStorage gemUpdTried ולא מורדת שוב.
 - **מדיניות Play:** מותר — "This restriction does not apply to code that runs in a virtual machine or an interpreter … (such as JavaScript in a webview)" (answer/9888379, נקרא 20.12.2026). החבילה = www אחרי ההתאמות (בלי /apk) — sync-www --bundle נכשל אם יש קישור APK.
+- **תיקון אחרי ביקורת:** הסימון gemUpdTried נמחק ברגע שהבנייה שנוסתה רצה בהצלחה — אחרת עדכון פליי שמחזיר לתוכן מובנה ישן היה נחסם. נבדק: על 55 → גרסת חנות עם 54 מובנה → 55 הורדה שוב ✅.
+  updateUrl/channelUrl הופנו בבדיקה לשרת הבדיקה: **אפס** בקשות מהרכיב עצמו — רק latest.json וה-zip ✅. --bundle מסרב לדרוס zip קיים בתוכן אחר (חובה להעלות CACHE).
+  ⚠️ רשת הביטחון לא מכסה חבילה ש-init שלה עובד אבל בדיקת העדכון שבורה — רק גרסת פליי תציל. כל שינוי בבלוק "עדכון האפליקציה מהאתר" ב-ui.js → קודם הרצה בארגז החול.
+  טרם נבדק המסלול האמיתי (https, בנייה חתומה, האתר החי): אחרי פריסה — curl לכותרות latest.json/zip, ובנייה מקומית עם CACHE נמוך באחד שמושכת את החבילה האמיתית.
 - **נבדק באמולטור (API 34, בנייה מקומית בארגז חול, שרת בדיקה מקומי):** ✅ עדכון בפתיחה השנייה · ✅ חבילה שבורה חוזרת לבד ל-55 ולא מורדת שוב (3 פתיחות) · ✅ מצב טיסה עובד · ✅ גרסת חנות חדשה מעל חבילה שהורדה → חוזרת לתוכן המובנה ולא מורידה ישנה.
 - **הרשאות חדשות** (מ-WorkManager של הרכיב): ACCESS_NETWORK_STATE, FOREGROUND_SERVICE, RECEIVE_BOOT_COMPLETED, WAKE_LOCK. בלי foregroundServiceType. ייתכן שגוגל תבקש הצהרה. בטיחות נתונים: לא משתנה (אין איסוף).
 - **פריסה מעכשיו (אחרי שגרסה 26 בחוץ):** cd gematria-apk && node sync-www.js --bundle → נוצר gematria/app-update/gematria-<build>.zip + latest.json (gitignored) → wrangler מ-gematria כרגיל.
