@@ -4,7 +4,9 @@
 - ✅ אתר: app-update/latest.json (no-store, CORS) + gematria-55.zip (immutable) חיים; sha256 תואם.
 - ✅ מסלול אמיתי באמולטור: בנייה בהגדרות ייצור עם תוכן 54 → הורידה את 55 מהאתר החי והחילה.
 - ✅ גרסה 26 (run 50628640431, AAB נבדק: רכיב בפנים, statsUrl ריק, חתימה B5:29…, אין /apk) **זמינה לבודקים פנימיים**. קישור הצטרפות: https://play.google.com/apps/internaltest/4701448768623062372 . ה-/apk הציבורי התעדכן ל-26.
-- **נשאר:** דוד מתקין מהבדיקה הפנימית בטלפון ובודק; אחר כך קידום 26 לייצור ("קידום מכירות לגרסה" במסלול הבדיקה הפנימית). הרשאות חדשות: ACCESS_NETWORK_STATE, FOREGROUND_SERVICE, RECEIVE_BOOT_COMPLETED, WAKE_LOCK (+BIND_JOB_SERVICE של WorkManager).
+- ✅ **בדיקת טלפון של דוד (20.12.2026):** אחרי התקנת 26 מהבדיקה הפנימית — "גרסת בנייה 55" בהגדרות (העדכון מהאתר הגיע), ובלי אינטרנט עובדת כרגיל.
+- ממתין לפריסה (מקומי, 3e6fab1): שיטת ההפרשים כפירמידה הפוכה. פריסה = CACHE→v56 + sync-www --bundle + wrangler.
+- **נשאר:** קידום 26 לייצור (באישור דוד); אחר כך קידום 26 לייצור ("קידום מכירות לגרסה" במסלול הבדיקה הפנימית). הרשאות חדשות: ACCESS_NETWORK_STATE, FOREGROUND_SERVICE, RECEIVE_BOOT_COMPLETED, WAKE_LOCK (+BIND_JOB_SERVICE של WorkManager).
 - **מעכשיו כל פריסה:** להעלות CACHE ב-sw.js → cd gematria-apk && node sync-www.js --bundle → wrangler מ-gematria.
 ### (פרטי הבנייה והבדיקות)
 בקשת דוד: "שכל פריסה גם תעדכן את האפליקציה… אבל תמשיך לעבוד כרגיל אם אין לה אינטרנט". אושר לבנות.
