@@ -1028,27 +1028,68 @@
     const U = inGematriaApp() && _capPlugin('CapacitorUpdater');
     if (!U) return;
     try { U.notifyAppReady(); } catch (_) {}
-    setTimeout(() => { checkAppUpdate(U).catch(() => {}); }, 4000);   // לא מעכבים את הפתיחה
+    setTimeout(() => { updateOnce(U).catch(() => {}); }, 4000);   // לא מעכבים את הפתיחה
+    initPullRefresh(U);
+  }
+  // בדיקה אחת בכל פעם (הבדיקה האוטומטית ומשיכה לרענון לא יורידו פעמיים)
+  let _updP = null;
+  function updateOnce(U) {
+    if (!_updP) _updP = checkAppUpdate(U).finally(() => { _updP = null; });
+    return _updP;
+  }
+
+  // ---- משיכה לרענון (באפליקציה בלבד; בדפדפן יש לדפדפן משלו) ---------------------
+  // משיכה למטה מראש הדף → אם יש באתר בנייה חדשה: מורידים ומחילים מיד; אחרת טוענים מחדש.
+  function initPullRefresh(U) {
+    const ind = document.createElement('div');
+    ind.className = 'ptr'; ind.setAttribute('aria-hidden', 'true'); ind.textContent = '↻';
+    document.body.appendChild(ind);
+    const TH = 70;
+    let y0 = null, p = 0, busy = false;
+    const scrolledUp = el => { for (; el && el !== document.body; el = el.parentElement) if (el.scrollTop > 0) return true; return false; };
+    const show = v => { p = v; ind.style.transform = `translate(-50%, ${Math.min(v, TH + 20) - 50}px) rotate(${v * 4}deg)`; ind.style.opacity = Math.min(1, v / TH); ind.classList.toggle('ready', v >= TH); };
+    const hide = () => { ind.classList.remove('ready', 'spin'); ind.style.opacity = 0; ind.style.transform = 'translate(-50%,-50px)'; };
+    addEventListener('touchstart', e => {
+      y0 = (busy || window.scrollY > 0 || e.touches.length > 1 || scrolledUp(e.target)) ? null : e.touches[0].clientY;
+    }, { passive: true });
+    addEventListener('touchmove', e => {
+      if (y0 == null) return;
+      const d = (e.touches[0].clientY - y0) * 0.5;
+      if (window.scrollY > 0 || d <= 0) { y0 = null; hide(); return; }
+      show(d);
+    }, { passive: true });
+    addEventListener('touchend', async () => {
+      if (y0 == null) return;
+      y0 = null;
+      if (p < TH) { hide(); return; }
+      busy = true; ind.classList.add('spin');
+      try {
+        const b = await updateOnce(U);
+        if (b) { await U.set({ id: b.id }); return; }         // מחיל מיד וטוען מחדש
+      } catch (_) {}
+      location.reload();
+    });
   }
   async function checkAppUpdate(U) {
-    if (navigator.onLine === false) return;
+    if (navigator.onLine === false) return null;
     const localBuild = await fetch('sw.js', { cache: 'no-cache' }).then(r => r.text())
       .then(t => +((t.match(/gematria-v(\d+)/) || [])[1] || 0));
     // הבנייה שניסינו רצה עכשיו בהצלחה (הגענו לכאן מסוף init) → הניסיון הצליח, מוחקים את הסימון.
     // חשוב: אחרת עדכון מגוגל פליי שמחזיר לתוכן מובנה ישן יותר היה נחסם מלהוריד אותה שוב.
     if (localStorage.getItem(UPDATE_TRIED_KEY) === String(localBuild)) localStorage.removeItem(UPDATE_TRIED_KEY);
     const m = await fetch(UPDATE_MANIFEST, { cache: 'no-store' }).then(r => r.ok ? r.json() : null);
-    if (!m || !(+m.build > localBuild) || !m.url || !m.checksum) return;
+    if (!m || !(+m.build > localBuild) || !m.url || !m.checksum) return null;
     const ver = String(m.build);
     // כבר ניסינו להחיל את הבנייה הזו ועדיין רצים על ישנה יותר → היא נכשלה וחזרנו אחורה.
     // (הרכיב מוחק חבילה שנכשלה, ולכן list() לא זוכר אותה — אחרת היינו מורידים אותה שוב בכל פתיחה.)
     // ננסה שוב רק כשתפורסם בנייה חדשה יותר.
-    if (localStorage.getItem(UPDATE_TRIED_KEY) === ver) return;
+    if (localStorage.getItem(UPDATE_TRIED_KEY) === ver) return null;
     const { bundles = [] } = await U.list();
     let b = bundles.find(x => x.version === ver && (x.status === 'success' || x.status === 'pending'));
     if (!b) b = await U.download({ url: m.url, version: ver, checksum: m.checksum });
     localStorage.setItem(UPDATE_TRIED_KEY, ver);
     await U.next({ id: b.id });                                    // תוחל ביציאה לרקע / בפתיחה הבאה
+    return b;
   }
 
   // ---- שיתוף — לפי הטאב הפעיל, עם קישור שטוען את אותו ערך ----------------------
