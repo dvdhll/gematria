@@ -329,7 +329,39 @@
     ['אשא עיני', '3054709022'],
     ['תשובת השנה', '646460661'],
     ['לב לדעת', '2267554633'],
+    ['אותיות לשון הקדש', '3339276888'],
   ];
+  // ספרים רב-כרכיים: הכרך מפוענח מתוך מראה המקום (ח"ג, חי"א…; בשעשועים יום יום גם לפי הפרשה).
+  // בלי כרך ודאי — אין קישור (טקסט רגיל). מזהים מעץ הספרים של גל עיני (21.12.2026).
+  // מעין גנים לא נכלל: בארכיון שתי סדרות שונות, וברשימה יש גם "מעין גנים" של הרמ"ע מפאנו.
+  const _P = s => s.split(' ');
+  const SHAASHUIM_PARSHIYOT = [
+    _P('בראשית נח לך וירא חיי תולדות ויצא וישלח וישב מקץ ויגש ויחי שמות וארא בא בשלח יתרו משפטים תרומה תצוה תשא ויקהל פקודי'),
+    _P('ויקרא צו שמיני תזריע מצרע אחרי קדשים אמר בהר בחקתי במדבר נשא בהעלתך שלח קרח חקת בלק פינחס פנחס מטות מסעי'),
+    _P('דברים ואתחנן עקב ראה שפטים תצא תבוא נצבים וילך האזינו הברכה'),
+  ];
+  const LIB_SERIES = {
+    'יין משמח': [, '249179934', '249245471', '249311008', '249376545', '249442082', '4058198050', '4058460195', '3256758281', '1847799740', '532173568', '812412901', '2596730751'],
+    'מלכות ישראל': [, '3698868411', '3698933948', '3698999485'],
+    'מבחר שיעורי התבוננות': [, '2661771747', '2661837284', '2661902821', '2661968358', '2662033895', '2662099432', '2662164969', '2662230506',
+      '1387832624', '1387832624', '242970556', '243036093', '243101630', '243167167', '1393416724', '1010014513', '2263199935', '2625373811',
+      '2653794521', '694085133', '2405463447', '4222685132', '1385077032', '4005867791', '2848297716', '2849215239', '2405856669',
+      '1587164495', '1706526630', '672404718', , '1145848227'],
+    'שעשועים יום יום': [, '381257664', '272205709', '978872871'],
+  };
+  const _volNum = t => [...t].reduce((s, c) => s + ({ק:100,ר:200,צ:90,פ:80}[c] || _GEM[c] || 0), 0);
+  function seriesId(name, after) {
+    const vols = LIB_SERIES[name];
+    const m = after.match(/^\s*ח([א-ת]{0,2})["״]([א-ת])(?![א-ת])/);
+    if (m) return vols[_volNum(m[1] + m[2])] || '';
+    if (name === 'שעשועים יום יום') {
+      const w = after.replace(/[^א-ת\s]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 3);
+      const p = w[0] === 'פרשת' ? w[1] : w[0] === 'וזאת' || w[0] === 'כי' ? w[1] : w[0];
+      const k = SHAASHUIM_PARSHIYOT.findIndex(l => l.includes(p));
+      return k < 0 ? '' : vols[k + 1];
+    }
+    return '';
+  }
   // #library/ge-<id>: היום לשקוד פותח בזה את דף הבית של הספרייה (הוא מזהה רק את
   // הקידומת #library). כשלשקוד יוסיף ניתוב לספר בודד — אותו קישור ייפתח ישר בספר,
   // בלי לשנות כאן דבר.
@@ -441,7 +473,7 @@
   }
   // LIBREF-END
   const _escRe = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const LIB_RE = new RegExp(LIB_BOOKS.map(([t]) => _escRe(t)).sort((a, b) => b.length - a.length).join('|'), 'g');
+  const LIB_RE = new RegExp([...LIB_BOOKS.map(([t]) => t), ...Object.keys(LIB_SERIES)].map(_escRe).sort((a, b) => b.length - a.length).join('|'), 'g');
   const LIB_ID = Object.fromEntries(LIB_BOOKS);
 
   // מקשר כותרת רק כשהיא בתוך סוגריים — שם יושבים מראי המקום. מחוץ לסוגריים אותן
@@ -453,12 +485,16 @@
       if (!buf) return;
       out += (depth > 0 && bold === 0)
         ? buf.replace(LIB_RE, (t, off, all) => {
-            const id = LIB_ID[t];
             const before = all.slice(0, off).split(';').pop();
             let after = all.slice(off + t.length).split(';')[0];
             LIB_RE.lastIndex = 0;
             const next = after.search(LIB_RE);                 // ספר נוסף באותו מראה מקום
             if (next >= 0) after = after.slice(0, next);
+            if (LIB_SERIES[t]) {                                // רב-כרכי: קישור לכרך בלבד, או בלי קישור
+              const sid = seriesId(t, after);
+              return sid ? `<a class="lib-ref" href="${libBookUrl(sid)}">${t}</a>` : t;
+            }
+            const id = LIB_ID[t];
             const unit = libUnit(id, before, after);
             return `<a class="lib-ref" href="${libBookUrl(id, unit, typeof unit === 'number' && unit ? libChapter(id, unit, after) : '')}">${t}</a>`;
           })
@@ -526,7 +562,7 @@
         : `<div class="rav-entry sub" style="color:var(--muted)">אין ערכים למספר ${n} ברשימה.</div>`) +
       nav +
       `<div class="rav-src"><span class="rav-attr">את הערכים האלה לימד הרב יצחק גינזבורג</span>` +
-      `<span class="rav-ed">מתוך רשימת הערכים (אלול תשפ"ו)</span></div>`;
+      `<span class="rav-ed">מתוך רשימת הערכים (טבת תשפ"ז)</span></div>`;
     box.querySelectorAll('.rav-go').forEach(b => b.onclick = () => gotoNum(parseInt(b.dataset.go, 10)));
     // הקישורים נבנים בכל רינדור, אחרי ש-initLishkodLinks כבר רץ — לכן ההאזנה כאן,
     // אחרת באפליקציה הם היו מנווטים בתוך ה-WebView גם כשלשקוד מותקנת.
