@@ -169,5 +169,37 @@ eq('מקף: מספר מילים', Gem.wordCount('כל־הארץ'), 2);
 eq('מקף: מספר אותיות', Gem.letterCount('וַיְהִי־עֶרֶב'), 7);
 eq('מקף: ערך', Gem.hechrechi('כל־הארץ'), 346);
 
+// מספר מספרי / מספר גדול — מבוא לגימטריא הערה א, פרדס רימונים ל, ח, ודוגמאות הרב
+const MALE = { male: true };
+eq('מספרי: י נקבה = 570', Gem.misparMispari('י'), 570);
+eq('מספרי: י זכר = 575', Gem.misparMispari('י', MALE), 575);
+eq('מספרי: ה זכר = 353 (פרדס)', Gem.misparMispari('ה', MALE), 353);
+eq('מספרי: שם הוי\' זכר = 1886', Gem.misparMispari('יהוה', MALE), 1886);
+eq('מספרי: ע = 422', Gem.misparMispari('ע'), 422);
+eq('מספרי: חפזון = 2205', Gem.misparMispari('חפזון'), 2205);
+eq('מספרי: חן = 793', Gem.misparMispari('חן'), 793);
+eq('מספרי: מקשה = 1794', Gem.misparMispari('מקשה'), 1794);
+eq('מספרי: בחג זכר = 1430', Gem.misparMispari('בחג', MALE), 1430);
+eq('מספרי: יה זכר = 928', Gem.misparMispari('יה', MALE), 928);
+eq('מספרי: א זכר = 13 (אהבה)', Gem.misparMispari('א', MALE), 13);
+eq('גדול: י = 620 = כתר', Gem.misparGadol('י'), Gem.hechrechi('כתר'));
+eq('גדול: זכר ונקבה שוים ב-י', Gem.misparGadol('י', MALE), 620);
+eq('גדול: סופית כפשוטה', Gem.misparGadol('ן'), Gem.misparGadol('נ'));
+eq('שם: 33', Gem.numberName(33), 'שלשים ושלש');
+eq('שם: 14 זכר', Gem.numberName(14, true), 'ארבעה עשר');
+eq('שם: 16', Gem.numberName(16), 'שש עשרה');
+eq('שם: 111', Gem.numberName(111), 'מאה ואחת עשרה');
+eq('שם: 434', Gem.numberName(434), 'ארבע מאות שלשים וארבע');
+eq('שם: 200', Gem.numberName(200), 'מאתים');
+eq('שם: 510 זכר', Gem.numberName(510, true), 'חמש מאות ועשרה');
+eq('שם: כל 1–999 קיימים', Array.from({ length: 999 }, (_, i) => Gem.numberName(i + 1)).every(s => s && !/undefined/.test(s)), true);
+
+// גרסת הקבצים ב-index.html תואמת לגרסת ה-service worker (מונע ערבוב קבצים ישנים וחדשים)
+{
+  const fs = require('fs'), path = require('path'), rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const v = rd('sw.js').match(/gematria-v(\d+)/)[1];
+  eq('?v= תואם ל-sw.js', [...rd('index.html').matchAll(/(?:css|js)\/\w+\.(?:css|js)\?v=(\d+)/g)].map(m => m[1]), [v, v, v, v]);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

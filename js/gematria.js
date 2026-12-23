@@ -187,6 +187,42 @@
   // ביחד: המילה ﬩ מילוי ﬩ מילוי-המילוי (שלוש שכבות, כמו 405﬩552﬩882=1839).
   function miluiTogether(text, opts) { return hechrechi(text) + milui(text, opts) + miluiMilui(text, opts); }
 
+  // ---- מספר מספרי / מספר גדול -----------------------------------------------
+  // פרדס רימונים שער ל פ"ח, שיטות ח–ט; "מבוא לגימטריא" הערה א.
+  //  מספר מספרי: כל אות מוחלפת בשם המספר שלה (י → עשר = 570), ומחברים.
+  //  מספר גדול:  כל אות מוחלפת בשם המספר של המילוי שלה (י → יוד = 20 → עשרים = 620).
+  // לשון: ברירת המחדל נקבה (כבספר); male=true — לשון זכר (שם הוי' = עשרה חמשה ששה חמשה = 1886).
+  // הכתיב חסר, כבדוגמאות הספר והרב: שלש, שמנה, שלשים, חמשים, שמנים, מאתים.
+  const NUM_F = ['', 'אחת', 'שתים', 'שלש', 'ארבע', 'חמש', 'שש', 'שבע', 'שמנה', 'תשע', 'עשר'];
+  const NUM_M = ['', 'אחד', 'שנים', 'שלשה', 'ארבעה', 'חמשה', 'ששה', 'שבעה', 'שמנה', 'תשעה', 'עשרה'];
+  const NUM_TENS = ['', '', 'עשרים', 'שלשים', 'ארבעים', 'חמשים', 'ששים', 'שבעים', 'שמנים', 'תשעים'];
+  // שם המספר, 1–999. ו' החיבור רק לפני החלק האחרון: "ארבע מאות שלשים וארבע".
+  function numberName(n, male) {
+    if (!Number.isInteger(n) || n < 1 || n > 999) return '';
+    const unit = male ? NUM_M : NUM_F, parts = [];
+    const h = Math.floor(n / 100), r = n % 100;
+    if (h) parts.push(h === 1 ? 'מאה' : h === 2 ? 'מאתים' : NUM_F[h] + ' מאות');   // מאות — תמיד נקבה
+    if (r > 10 && r < 20) parts.push(unit[r - 10] + (male ? ' עשר' : ' עשרה'));
+    else if (r && r <= 10) parts.push(unit[r]);
+    else if (r) { parts.push(NUM_TENS[Math.floor(r / 10)]); if (r % 10) parts.push(unit[r % 10]); }
+    if (parts.length > 1) parts[parts.length - 1] = 'ו' + parts[parts.length - 1];
+    return parts.join(' ');
+  }
+  // הפירוט לכל אות: [{ch, spell, num, name, value}]. gadol — דרך המילוי.
+  function numericParts(text, opts, gadol) {
+    opts = opts || {};
+    const t = miluiTable(opts);
+    return [...onlyLetters(text)].map(ch => {
+      const spell = gadol ? t[FINAL_TO_BASE[ch] || ch] : '';
+      const num = hechrechi(gadol ? spell : ch);
+      const name = numberName(num, opts.male);
+      return { ch, spell, num, name, value: hechrechi(name) };
+    });
+  }
+  const _sumParts = p => p.reduce((a, x) => a + x.value, 0);
+  function misparMispari(text, opts) { return _sumParts(numericParts(text, opts, false)); }
+  function misparGadol(text, opts) { return _sumParts(numericParts(text, opts, true)); }
+
   // ---- פעולות "הכפל" --------------------------------------------------------
   // הכאה: מכפלת כל האותיות של מילה (BigInt — מכפלות של פסוקים חורגות מדיוק Number;
   // מוחזר Number כשבטוח, אחרת מחרוזת ספרות מדויקת)
@@ -557,6 +593,7 @@
   const API = {
     LETTER, BASE, FINAL_GADOL, FINAL_TO_BASE, ORDER, MILUI, MILUI_VARIANTS, FIGURATE, PHI,
     miluiTable, miluiSpell, miluiMilui, miluiTogether,
+    numberName, numericParts, misparMispari, misparGadol,
     onlyLetters, words, stripNotation, letterValue, digitalRoot, digitSum, letterCount, wordCount,
     hechrechi, siduri, katan, kidmi,
     katanMispari, katanMispariAcharon, katanMispariSheni,

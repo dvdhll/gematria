@@ -13,10 +13,12 @@
     { key: 'kidmi',     name: 'קדמי', desc: 'סכום מצטבר', fn: t => G.kidmi(t) },
     { key: 'katanMispari', name: 'קטן מספרי', desc: 'כל מילה מצומצמת לספרה', fn: t => G.katanMispari(t) },
     { key: 'katanAcharon', name: 'קטן מספרי אחרון', desc: 'צמצום לספרה בודדת', fn: t => G.katanMispariAcharon(t) },
-    { key: 'gadol',     name: 'גדול', desc: 'סופיות 500–900', fn: t => G.hechrechi(t, { sofit: true }) },
+    { key: 'gadol',     name: 'סופיות גדולות', desc: 'ך–ץ = 500–900', fn: t => G.hechrechi(t, { sofit: true }) },
     { key: 'milui',     name: 'מילוי (שמי)', desc: 'איות שם כל אות', miluiFam: true, fn: t => G.milui(t, miluiOpts) },
     { key: 'miluiMilui', name: 'מילוי המילוי', desc: 'איות שם האותיות של המילוי', miluiFam: true, fn: t => G.miluiMilui(t, miluiOpts) },
     { key: 'miluiTogether', name: 'מילוי ומילוי המילוי', desc: 'מילה ﬩ מילוי ﬩ מילוי המילוי', miluiFam: true, fn: t => G.miluiTogether(t, miluiOpts) },
+    { key: 'misparMispari', name: 'מספר מספרי', desc: 'כל אות כשם המספר שלה', miluiFam: true, fn: t => G.misparMispari(t, miluiOpts) },
+    { key: 'misparGadol', name: 'מספר גדול', desc: 'שם המספר של מילוי כל אות', miluiFam: true, fn: t => G.misparGadol(t, miluiOpts) },
     { key: 'imHakolel', name: 'עם הכולל', desc: 'הכרחי <span class="plus">﬩</span> 1', fn: t => G.imHakolel(t) },
     { key: 'mosaf',     name: 'מוסף', desc: 'הכרחי <span class="plus">﬩</span> מספר האותיות', fn: t => G.mosaf(t) },
     { key: 'merubaKlali', name: 'מרובע כללי', desc: 'הערך בריבוע', fn: t => G.merubaKlali(t) },
@@ -34,14 +36,14 @@
   let currentResult = null;  // תוצאת הביטוי בערך הכרחי (יכול להיות שבור/שלילי)
 
   // בחירת צורת המילוי ל-ה ו-ו (השאר קבוע). ברירת מחדל הא+וו = דוגמת "קשה" (552/882/1839).
-  let miluiOpts = { he: 'הא', vav: 'וו' };
+  let miluiOpts = { he: 'הא', vav: 'וו', male: false };   // male: לשון המספרים ב"מספר מספרי"/"מספר גדול"
   try {
     const saved = JSON.parse(localStorage.getItem('gemMilui') || 'null');
-    if (saved && G.MILUI_VARIANTS.ה.includes(saved.he) && G.MILUI_VARIANTS.ו.includes(saved.vav)) miluiOpts = saved;
+    if (saved && G.MILUI_VARIANTS.ה.includes(saved.he) && G.MILUI_VARIANTS.ו.includes(saved.vav)) miluiOpts = { he: saved.he, vav: saved.vav, male: saved.male === true };
   } catch (_) {}
   let openMethod = null;   // הכרטיס שהפירוט שלו פתוח כרגע (לרענון אחרי שינוי בורר)
   function setMiluiOpt(kind, val) {
-    if (kind === 'he') miluiOpts.he = val; else miluiOpts.vav = val;
+    if (kind === 'he') miluiOpts.he = val; else if (kind === 'gender') miluiOpts.male = val === 'זכר'; else miluiOpts.vav = val;
     try { localStorage.setItem('gemMilui', JSON.stringify(miluiOpts)); } catch (_) {}
     renderValues(G.onlyLetters(currentText));               // כל כרטיסי המילוי מתעדכנים
     if (openMethod && openMethod.miluiFam) showBreakdown(openMethod);  // גם הפירוט הפתוח
@@ -233,6 +235,13 @@
       <div class="search-link"><button class="chip" onclick="GemUI.searchFor(${value},'${m.key==='siduri'?'siduri':m.key==='katan'?'katan':m.key==='kidmi'?'kidmi':'hechrechi'}')">🔍 מצא בתנ״ך מילים/פסוקים ששווים ${value}</button></div>`;
   }
 
+
+  // פירוט "מספר מספרי" / "מספר גדול": בורר זכר/נקבה (ובמספר גדול גם בוררי ה/ו), ושורה לכל אות.
+  function numericRows(m) {
+    return '<div class="num-rows">' + G.numericParts(currentText, miluiOpts, m.key === 'misparGadol').map(p =>
+      `<div class="num-row"><b class="hl">${p.ch}</b>${p.spell ? `<span>${p.spell} (${p.num})</span>` : ''}<span>${p.name}</span><span class="num-v">${p.value}</span></div>`).join('') + '</div>';
+  }
+
   // פירוט משפחת המילוי: בוררי ה/ו למעלה, ואז פירוט לפי השיטה.
   function showMiluiBreakdown(m) {
     const b = $('breakdown');
@@ -243,12 +252,17 @@
     const seg = (kind, active) => `<div class="milui-seg" data-kind="${kind}">` +
       G.MILUI_VARIANTS[kind === 'he' ? 'ה' : 'ו'].map(v =>
         `<button class="${v === active ? 'on' : ''}" data-val="${v}">${v}</button>`).join('') + `</div>`;
-    const picker = `<div class="milui-pickers">
-      <span class="milui-plabel">מילוי ה־</span>${seg('he', miluiOpts.he)}
-      <span class="milui-plabel">מילוי ו־</span>${seg('vav', miluiOpts.vav)}</div>`;
+    const numeric = m.key === 'misparMispari' || m.key === 'misparGadol';
+    const gender = `<span class="milui-plabel">לשון</span><div class="milui-seg" data-kind="gender">` +
+      ['נקבה', 'זכר'].map(v => `<button class="${(v === 'זכר') === miluiOpts.male ? 'on' : ''}" data-val="${v}">${v}</button>`).join('') + '</div>';
+    const spelling = `<span class="milui-plabel">מילוי ה־</span>${seg('he', miluiOpts.he)}
+      <span class="milui-plabel">מילוי ו־</span>${seg('vav', miluiOpts.vav)}`;
+    const picker = `<div class="milui-pickers">${numeric ? gender : ''}${m.key === 'misparMispari' ? '' : spelling}</div>`;
 
     let rows = '';
-    if (m.key === 'milui') {
+    if (numeric) {
+      rows = numericRows(m);
+    } else if (m.key === 'milui') {
       // צ׳יפ לכל אות: השם המלא + ערכו
       const chips = [...letters].map(ch => {
         const name = G.miluiTable(miluiOpts)[G.FINAL_TO_BASE[ch] || ch] || ch;
@@ -1365,7 +1379,7 @@
     ctx.strokeStyle = C.line; ctx.beginPath(); ctx.moveTo(pad + 60, pad + 540); ctx.lineTo(S - pad - 60, pad + 540); ctx.stroke();
 
     const items = METHODS.filter(m => m.key !== 'hechrechi').map(m => ({ name: SHARE_SHORT[m.name] || m.name, v: methodValue(m.fn, m.count) }));
-    const half = Math.ceil(items.length / 2), y0 = pad + 616, step = 64;
+    const half = Math.ceil(items.length / 2), y0 = pad + 606, step = Math.min(64, Math.floor(488 / (half - 1)));   // כל השורות נשארות מעל כתובת האתר
     const innerL = pad + 60, innerR = S - pad - 60;
     const geo = [{ nameX: innerR, valX: cx + 24 }, { nameX: cx - 24, valX: innerL }];   // ימין, שמאל
     items.forEach((it, i) => {

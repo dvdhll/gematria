@@ -1,5 +1,7 @@
 /* service worker — קאשינג לאופליין */
-const CACHE = 'gematria-v60';
+// בכל העלאת גרסה לעדכן גם את ?v=N בארבעת הקישורים שב-index.html (הבדיקות מוודאות התאמה).
+// בלי זה דפדפן עלול לשלב ui.js חדש עם gematria.js ישן ממטמון ה-HTTP (Cloudflare: 4 שעות).
+const CACHE = 'gematria-v61';
 const ASSETS = [
   './', './index.html', './css/styles.css',
   './js/gematria.js', './js/search.js', './js/ui.js',
@@ -24,10 +26,10 @@ function cacheFirst(req){
   }));
 }
 function networkFirst(req){
-  return fetch(req).then(res => {
+  return fetch(req, { cache: 'no-cache' }).then(res => {
     const c = res.clone(); caches.open(CACHE).then(x => x.put(req, c)).catch(()=>{});
     return res;
-  }).catch(() => caches.match(req).then(hit => hit || caches.match('./index.html')));
+  }).catch(() => caches.match(req, { ignoreSearch: true }).then(hit => hit || caches.match('./index.html')));
 }
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
