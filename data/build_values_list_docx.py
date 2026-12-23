@@ -128,7 +128,7 @@ BARE_RE = re.compile(r'^\d+$')
 
 def main():
     docx = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
-        os.path.dirname(__file__), '..', '..', 'ערכים ומראי מקומות - עדכון טבת תשפז - עם השלמות מפתח הרמזים.docx')
+        os.path.dirname(__file__), '..', '..', 'ערכים ומראי מקומות - עם השלמות מפתח הרמזים - מתוקן 23.12.docx')
     out_path = sys.argv[2] if len(sys.argv) > 2 else os.path.join(
         os.path.dirname(__file__), 'values_list.json')
 
