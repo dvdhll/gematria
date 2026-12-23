@@ -611,8 +611,8 @@
         ? entries.map(e => `<div class="rav-entry">${linkLibRefs(e)}</div>`).join('')
         : `<div class="rav-entry sub" style="color:var(--muted)">אין ערכים למספר ${n} ברשימה.</div>`) +
       nav +
-      `<div class="rav-src"><span class="rav-attr">רמזים נבחרים מחז"ל וגדולי הקבלה והחסידות עד לתוספת מרובה מאת הרב יצחק גינזבורג שליט"א.</span>` +
-      `<span class="rav-ed">מתוך רשימת הערכים (טבת תשפ"ז)</span></div>`;
+      `<div class="rav-src"><span class="rav-attr">רמזים נבחרים מחז"ל וגדולי הקבלה והחסידות<br>עד לתוספת מרובה מאת הרב יצחק גינזבורג שליט"א.</span>` +
+      `<span class="rav-ed">(טבת תשפ"ז)</span></div>`;
     box.querySelectorAll('.rav-go').forEach(b => b.onclick = () => gotoNum(parseInt(b.dataset.go, 10)));
     // הקישורים נבנים בכל רינדור, אחרי ש-initLishkodLinks כבר רץ — לכן ההאזנה כאן,
     // אחרת באפליקציה הם היו מנווטים בתוך ה-WebView גם כשלשקוד מותקנת.
